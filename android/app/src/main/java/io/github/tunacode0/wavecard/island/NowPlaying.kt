@@ -209,6 +209,13 @@ class NowPlaying(private val context: Context) {
         } catch (_: Throwable) {}
     }
 
+    /** Dil değişince: dile bağlı yazıları (ses çıkışı, "çalan bir şey yok") yeniden üret */
+    fun relocalize() {
+        refreshOutput()
+        if (trackKey == "none") title = L("Nothing playing", "Çalan bir şey yok")
+        if (ProbeState.demo != null) sourceName = L("Music", "Müzik")
+    }
+
     /** Ses çıkışı: kulaklık/Bluetooth adı ya da "Bu telefon" (One UI'daki gibi) */
     fun refreshOutput() {
         val am = context.getSystemService(AudioManager::class.java)

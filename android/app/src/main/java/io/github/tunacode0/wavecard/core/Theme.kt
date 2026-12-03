@@ -236,10 +236,23 @@ data class ThemeSpec(
     }
 }
 
-/** Sistem dili Türkçeyse Türkçe, değilse İngilizce (Mac'teki L ile aynı kullanım) */
-fun L(en: String, tr: String): String = if (!Lang.forceEnglish && java.util.Locale.getDefault().language == "tr") tr else en
+/** Uygulama dili: varsayılan İngilizce, ayarlardan Türkçe (Mac'teki L ile aynı kullanım) */
+fun L(en: String, tr: String): String = if (!Lang.forceEnglish && Lang.turkish) tr else en
 
 object Lang {
+    const val PREF = "language"
+    /** Seçili dil Türkçe mi (ilk açılışta İngilizce) */
+    @Volatile var turkish = false
+        private set
     /** README ekran görüntüleri İngilizce olsun diye (yalnızca adb ile açılan görüntü modunda) */
     @Volatile var forceEnglish = false
+
+    fun load(c: Context) {
+        turkish = c.getSharedPreferences("wavecard", Context.MODE_PRIVATE).getString(PREF, "en") == "tr"
+    }
+
+    fun set(c: Context, tr: Boolean) {
+        turkish = tr
+        c.getSharedPreferences("wavecard", Context.MODE_PRIVATE).edit().putString(PREF, if (tr) "tr" else "en").apply()
+    }
 }

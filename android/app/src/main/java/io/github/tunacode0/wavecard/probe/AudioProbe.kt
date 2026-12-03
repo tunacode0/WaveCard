@@ -1,6 +1,7 @@
 package io.github.tunacode0.wavecard.probe
 
 import android.media.audiofx.Visualizer
+import io.github.tunacode0.wavecard.core.L
 import android.os.Handler
 import android.os.Looper
 import kotlin.math.hypot
@@ -19,11 +20,11 @@ object AudioProbe {
 
     fun start(seconds: Int = 8) {
         stop()
-        ProbeState.audio.value = AudioResult(running = true, status = "Dinleniyor…")
+        ProbeState.audio.value = AudioResult(running = true, status = L("Listening…", "Dinleniyor…"))
         val v = try {
             Visualizer(0)
         } catch (e: Throwable) {
-            finish("Visualizer(0) açılamadı: ${e.javaClass.simpleName} ${e.message ?: ""}")
+            finish(L("Couldn’t open Visualizer(0): ", "Visualizer(0) açılamadı: ") + "${e.javaClass.simpleName} ${e.message ?: ""}")
             return
         }
         try {
@@ -54,15 +55,16 @@ object AudioProbe {
             ProbeState.log("Visualizer(0) çalışıyor: captureSize=${v.captureSize}")
         } catch (e: Throwable) {
             v.release()
-            finish("Visualizer ayarlanamadı: ${e.javaClass.simpleName} ${e.message ?: ""}")
+            finish(L("Couldn’t set up Visualizer: ", "Visualizer ayarlanamadı: ") + "${e.javaClass.simpleName} ${e.message ?: ""}")
             return
         }
         handler.postDelayed({
             val a = ProbeState.audio.value
             val verdict = when {
-                a.frames == 0 -> "Hiç veri gelmedi"
-                a.nonZeroFrames == 0 -> "Veri geliyor ama hep SIFIR (üretici kapatmış) → gerçek dalga YOK"
-                else -> "GERÇEK SES VAR ✓ (${a.nonZeroFrames}/${a.frames} kare dolu, tepe ${"%.2f".format(a.peak)})"
+                a.frames == 0 -> L("No data at all", "Hiç veri gelmedi")
+                a.nonZeroFrames == 0 -> L("Data arrives but is always ZERO (disabled by the manufacturer) → no real waves",
+                    "Veri geliyor ama hep SIFIR (üretici kapatmış) → gerçek dalga YOK")
+                else -> L("REAL AUDIO ✓", "GERÇEK SES VAR ✓") + " (${a.nonZeroFrames}/${a.frames}, " + L("peak", "tepe") + " ${"%.2f".format(a.peak)})"
             }
             stop()
             finish(verdict)

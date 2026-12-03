@@ -88,9 +88,9 @@ class ProbeIslandService : AccessibilityService() {
         try {
             w.addView(v, p)
             place(false)
-            ProbeState.islandInfo.value = "Hazır: kamera deliğine basılı tut"
+            ProbeState.islandInfo.value = "ready"
         } catch (e: Throwable) {
-            ProbeState.islandInfo.value = "Ada eklenemedi: ${e.message}"
+            ProbeState.islandInfo.value = "error:${e.message}"
         }
         HoleConfig.prefs(this).registerOnSharedPreferenceChangeListener(prefsListener)
         // Önceki oturumlardan "yavaş cihaz" kaydı + tema listesini arka planda önceden oku
@@ -107,7 +107,7 @@ class ProbeIslandService : AccessibilityService() {
         lockPill = io.github.tunacode0.wavecard.island.LockPillController(this) { from, radius, bottom, done ->
             openPillCard(from, radius, bottom, done)
         }.also { it.start() }
-        ProbeState.log(ProbeState.islandInfo.value + " · delik merkez (${hole.cx.toInt()}, ${hole.cy.toInt()}) r=${hole.r.toInt()}")
+        ProbeState.log("Hazır (${ProbeState.islandInfo.value}) · delik merkez (${hole.cx.toInt()}, ${hole.cy.toInt()}) r=${hole.r.toInt()}")
     }
 
     /**
@@ -161,7 +161,7 @@ class ProbeIslandService : AccessibilityService() {
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         ProbeState.islandConnected.value = false
-        ProbeState.islandInfo.value = "Ada servisi kapalı"
+        ProbeState.islandInfo.value = "off"
         HoleConfig.prefs(this).unregisterOnSharedPreferenceChangeListener(prefsListener)
         lockPill?.stop(); lockPill = null
         view?.let { v -> v.release(); try { wm?.removeView(v) } catch (_: Throwable) {} }
@@ -381,6 +381,7 @@ class IslandView(
         haptic(VibrationEffect.EFFECT_HEAVY_CLICK)
         val t = now()
         np.refresh(t)
+        np.relocalize()
         engine.snapColors(np.palette)
         engine.beginReveal(t)
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) spectrum.startAsync()

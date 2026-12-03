@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">WaveCard</string>
+    <string name="island_service_label">WaveCard Island</string>
+    <string name="island_service_description">WaveCard müzik adasını kamera deliğinin çevresine ve kilit ekranına çizer. Yalnızca ekrana çizer: ekran içeriğini okumaz, işlem yapmaz.</string>
+</resources>

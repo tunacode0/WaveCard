@@ -9,6 +9,7 @@ import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
 import android.service.notification.NotificationListenerService
+import io.github.tunacode0.wavecard.core.L
 
 /**
  * Bildirim erişimi verilince bağlanır; çalan tüm medya oturumlarını (Spotify, YouTube, …)
@@ -102,12 +103,12 @@ class ProbeMediaListener : NotificationListenerService() {
                 title = md?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "?",
                 artist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: "",
                 state = when (st?.state) {
-                    PlaybackState.STATE_PLAYING -> "çalıyor"
-                    PlaybackState.STATE_PAUSED -> "duraklatıldı"
-                    PlaybackState.STATE_BUFFERING -> "yükleniyor"
-                    PlaybackState.STATE_STOPPED -> "durdu"
+                    PlaybackState.STATE_PLAYING -> L("playing", "çalıyor")
+                    PlaybackState.STATE_PAUSED -> L("paused", "duraklatıldı")
+                    PlaybackState.STATE_BUFFERING -> L("buffering", "yükleniyor")
+                    PlaybackState.STATE_STOPPED -> L("stopped", "durdu")
                     null -> "-"
-                    else -> "durum ${st.state}"
+                    else -> L("state ${st.state}", "durum ${st.state}")
                 },
                 positionMs = st?.position ?: 0,
                 durationMs = md?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0,

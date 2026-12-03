@@ -22,7 +22,8 @@ data class SessionInfo(
 
 data class AudioResult(
     val running: Boolean = false,
-    val status: String = "Henüz denenmedi",
+    /** Boşsa "henüz denenmedi" (dil değişince doğru görünsün diye metin ekranda üretilir) */
+    val status: String = "",
     val level: Float = 0f,      // anlık 0…1
     val peak: Float = 0f,       // test boyunca en yüksek
     val nonZeroFrames: Int = 0,
@@ -33,7 +34,8 @@ object ProbeState {
     val sessions = MutableStateFlow<List<SessionInfo>>(emptyList())
     val listenerConnected = MutableStateFlow(false)
     val islandConnected = MutableStateFlow(false)
-    val islandInfo = MutableStateFlow("Ada servisi kapalı")
+    /** Ada servisinin durumu: "off" · "ready" · "error:<mesaj>" (ekranda seçili dille yazılır) */
+    val islandInfo = MutableStateFlow("off")
     val cutout = MutableStateFlow<List<Rect>>(emptyList())
     val screen = MutableStateFlow("")
     val audio = MutableStateFlow(AudioResult())

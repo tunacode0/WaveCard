@@ -49,6 +49,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
+import io.github.tunacode0.wavecard.core.L
+import io.github.tunacode0.wavecard.core.Lang
 import kotlinx.coroutines.delay
 
 /** Test APK'sının tek ekranı: izinler, kamera deliği, ses testi, çalan şarkılar, rapor. */
@@ -180,14 +182,14 @@ class ProbeActivity : ComponentActivity() {
         val s = status()
         val a = ProbeState.audio.value
         val text = buildString {
-            appendLine("WaveCard test raporu")
+            appendLine(L("WaveCard report", "WaveCard raporu") + " · " + io.github.tunacode0.wavecard.core.Updater.currentVersion(this@ProbeActivity))
             appendLine(ProbeState.screen.value)
-            appendLine("Kamera deliği: ${ProbeState.cutout.value.joinToString { it.toShortString() }.ifEmpty { "yok" }}")
-            appendLine("İzinler: bildirim=${s.notif} erişilebilirlik=${s.a11y} mikrofon=${s.mic} pil=${s.battery}")
-            appendLine("Ada: ${ProbeState.islandInfo.value}")
-            appendLine("Ses: ${a.status}")
-            appendLine("Oturumlar: " + ProbeState.sessions.value.joinToString { "${it.pkg}=${it.state}" })
-            appendLine("--- günlük ---")
+            appendLine(L("Camera hole: ", "Kamera deliği: ") + ProbeState.cutout.value.joinToString { it.toShortString() }.ifEmpty { "-" })
+            appendLine(L("Permissions: ", "İzinler: ") + "notifications=${s.notif} accessibility=${s.a11y} mic=${s.mic} battery=${s.battery}")
+            appendLine(L("Island: ", "Ada: ") + islandText(ProbeState.islandInfo.value))
+            appendLine(L("Audio: ", "Ses: ") + a.status.ifEmpty { "-" })
+            appendLine(L("Sessions: ", "Oturumlar: ") + ProbeState.sessions.value.joinToString { "${it.pkg}=${it.state}" })
+            appendLine("--- log ---")
             ProbeState.log.value.forEach { appendLine(it) }
         }
         getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("WaveCard", text))
@@ -205,61 +207,106 @@ private fun ProbeScreen(
     val tick = remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(1000); tick.intValue++ } }
     @Suppress("UNUSED_EXPRESSION") tick.intValue
-    val st = status()
-    val screen by ProbeState.screen.collectAsState()
-    val cutout by ProbeState.cutout.collectAsState()
-    val island by ProbeState.islandInfo.collectAsState()
-    val audio by ProbeState.audio.collectAsState()
-    val sessions by ProbeState.sessions.collectAsState()
-    val log by ProbeState.log.collectAsState()
+    // Dil değişince bütün ekran yeni dille yeniden kurulur
+    val lang = remember { androidx.compose.runtime.mutableStateOf(Lang.turkish) }
+    androidx.compose.runtime.key(lang.value) {
+        val st = status()
+        val screen by ProbeState.screen.collectAsState()
+        val cutout by ProbeState.cutout.collectAsState()
+        val island by ProbeState.islandInfo.collectAsState()
+        val audio by ProbeState.audio.collectAsState()
+        val sessions by ProbeState.sessions.collectAsState()
+        val log by ProbeState.log.collectAsState()
+        val diagnostics = remember { androidx.compose.runtime.mutableStateOf(false) }
 
-    Column(
-        Modifier.fillMaxSize().background(Color(0xFF0E0E12)).safeDrawingPadding()
-            .verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text("WaveCard · Test", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
-        Text(screen, color = Color.Gray, fontSize = 13.sp)
-
-        UpdatesSection()
-        ThemePicker()
-        LockScreenSection()
-        CameraSection()
-
-        Card("1 · İzinler") {
-            PermRow("Bildirim erişimi (çalan şarkı)", st.notif, onNotif)
-            PermRow("Erişilebilirlik › WaveCard Island (ada)", st.a11y, onA11y)
-            PermRow("Mikrofon (gerçek dalga testi)", st.mic, onMic)
-            PermRow("Pil: kısıtlama yok", st.battery, onBattery)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onAutostart) { Text("MIUI otomatik başlatma") }
-                OutlinedButton(onClick = onAppInfo) { Text("Uygulama bilgisi") }
-            }
-        }
-        Card("2 · Kamera deliği ve ada") {
-            Text(cutout.joinToString { "${it.toShortString()} (${it.width()}×${it.height()} px)" }.ifEmpty { "Bulunamadı" }, color = Color.White)
-            Text(island, color = Color.Gray, fontSize = 13.sp)
-            Text("Erişilebilirlik açılınca kamera deliğinin etrafında siyah bir hap belirmeli. Saatin/şarjın ÜSTÜNDE mi? Hapa dokun → kart açılır.",
+        Column(
+            Modifier.fillMaxSize().background(Color(0xFF0E0E12)).safeDrawingPadding()
+                .verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("WaveCard", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(L("Beta · Hold the camera hole to open the card.", "Beta · Kartı açmak için kamera deliğine basılı tut."),
                 color = Color.Gray, fontSize = 13.sp)
+
+            LanguageSection(lang.value) { tr -> lang.value = tr }
+
+            Card(L("Permissions", "İzinler")) {
+                PermRow(L("Notification access (what's playing)", "Bildirim erişimi (çalan şarkı)"), st.notif, onNotif)
+                PermRow(L("Accessibility › WaveCard Island (the island)", "Erişilebilirlik › WaveCard Island (ada)"), st.a11y, onA11y)
+                PermRow(L("Microphone (real waves, nothing is recorded)", "Mikrofon (gerçek dalgalar, kayıt yapılmaz)"), st.mic, onMic)
+                PermRow(L("Battery: no restrictions", "Pil: kısıtlama yok"), st.battery, onBattery)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onAutostart) { Text(L("MIUI autostart", "MIUI otomatik başlatma")) }
+                    OutlinedButton(onClick = onAppInfo) { Text(L("App info", "Uygulama bilgisi")) }
+                }
+            }
+
+            ThemePicker()
+            LockScreenSection()
+            CameraSection()
+            UpdatesSection(tick.intValue)
+
+            // Tanılama (geliştirme/hata bildirimi için): varsayılan kapalı
+            Row(
+                Modifier.fillMaxWidth().clickable { diagnostics.value = !diagnostics.value }.padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(L("Diagnostics", "Tanılama"), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                Text(if (diagnostics.value) "▲" else "▼", color = Color.Gray)
+            }
+            if (diagnostics.value) {
+                Text(screen, color = Color.Gray, fontSize = 13.sp)
+                Card(L("Camera hole & island", "Kamera deliği ve ada")) {
+                    Text(cutout.joinToString { "${it.toShortString()} (${it.width()}×${it.height()} px)" }.ifEmpty { L("Not found", "Bulunamadı") }, color = Color.White)
+                    Text(islandText(island), color = Color.Gray, fontSize = 13.sp)
+                    Text(L("With accessibility on, hold the camera hole: the card grows out of it, above the clock and battery.",
+                        "Erişilebilirlik açıkken kamera deliğine basılı tut: kart saatin ve şarjın üstünde, delikten büyüyerek açılır."),
+                        color = Color.Gray, fontSize = 13.sp)
+                }
+                Card(L("Real audio (Visualizer)", "Gerçek ses (Visualizer)")) {
+                    Text(L("Play a song in Spotify, then:", "Spotify'da bir şarkı çal, sonra:"), color = Color.Gray, fontSize = 13.sp)
+                    Button(onClick = onAudioTest, enabled = !audio.running) {
+                        Text(if (audio.running) L("Listening (8 s)…", "Dinleniyor (8 sn)…") else L("Start audio test", "Ses testini başlat"))
+                    }
+                    LinearProgressIndicator(progress = { audio.level }, modifier = Modifier.fillMaxWidth())
+                    Text(audio.status.ifEmpty { L("Not tested yet", "Henüz denenmedi") }, color = Color.White)
+                }
+                Card(L("Playing now", "Çalan şarkılar")) {
+                    if (sessions.isEmpty()) Text(L("None (is notification access on?)", "Yok (bildirim erişimi açık mı?)"), color = Color.Gray)
+                    sessions.forEach {
+                        Text("${it.title} — ${it.artist}", color = Color.White)
+                        Text("${it.pkg} · ${it.state} · ${it.positionMs / 1000}/${it.durationMs / 1000} " + L("s", "sn"), color = Color.Gray, fontSize = 12.sp)
+                    }
+                }
+                Button(onClick = onCopy, modifier = Modifier.fillMaxWidth()) { Text(L("Copy report", "Raporu kopyala")) }
+                Card(L("Log", "Günlük")) {
+                    log.takeLast(20).reversed().forEach { Text(it, color = Color.Gray, fontSize = 11.sp, fontFamily = FontFamily.Monospace) }
+                }
+            }
+            Text(L("Created by Tuna Büyükpınar · GPL-3.0", "Yapımcı: Tuna Büyükpınar · GPL-3.0"), color = Color.Gray, fontSize = 12.sp)
+            Spacer(Modifier.height(24.dp))
         }
-        Card("3 · Gerçek ses (Visualizer)") {
-            Text("Spotify'da bir şarkı çal, sonra:", color = Color.Gray, fontSize = 13.sp)
-            Button(onClick = onAudioTest, enabled = !audio.running) { Text(if (audio.running) "Dinleniyor (8 sn)…" else "Ses testini başlat") }
-            LinearProgressIndicator(progress = { audio.level }, modifier = Modifier.fillMaxWidth())
-            Text(audio.status, color = Color.White)
-        }
-        Card("4 · Çalan şarkılar") {
-            if (sessions.isEmpty()) Text("Yok (bildirim erişimi açık mı?)", color = Color.Gray)
-            sessions.forEach {
-                Text("${it.title} — ${it.artist}", color = Color.White)
-                Text("${it.pkg} · ${it.state} · ${it.positionMs / 1000}/${it.durationMs / 1000} sn", color = Color.Gray, fontSize = 12.sp)
+    }
+}
+
+private fun islandText(code: String): String = when {
+    code == "ready" -> L("Ready: hold the camera hole", "Hazır: kamera deliğine basılı tut")
+    code == "off" -> L("Island service is off", "Ada servisi kapalı")
+    code.startsWith("error:") -> L("Couldn't add the island: ", "Ada eklenemedi: ") + code.removePrefix("error:")
+    else -> code
+}
+
+/** Dil: varsayılan İngilizce (Mac gibi), Türkçe seçilebilir */
+@Composable
+private fun LanguageSection(turkish: Boolean, onChange: (Boolean) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Card(L("Language", "Dil")) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((tr, label) in listOf(false to "English", true to "Türkçe")) {
+                if (tr == turkish) Button(onClick = {}) { Text(label) }
+                else OutlinedButton(onClick = { Lang.set(context, tr); onChange(tr) }) { Text(label) }
             }
         }
-        Button(onClick = onCopy, modifier = Modifier.fillMaxWidth()) { Text("Raporu kopyala") }
-        Card("Günlük") {
-            log.takeLast(20).reversed().forEach { Text(it, color = Color.Gray, fontSize = 11.sp, fontFamily = FontFamily.Monospace) }
-        }
-        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -271,20 +318,22 @@ private fun ThemePicker() {
     val version by ProbeState.themesVersion.collectAsState()
     val themes = remember(version) { io.github.tunacode0.wavecard.core.ThemeSpec.all(context) }
     val customIds = remember(version) { io.github.tunacode0.wavecard.core.ThemeStore.custom(context).map { it.id }.toSet() }
-    val selected = remember { androidx.compose.runtime.mutableStateOf(prefs.getString("theme", "wave") ?: "wave") }
+    // Tema listesi değişince (ör. başka uygulamadan .wavetheme açıldı) seçimi ayarlardan yeniden oku
+    val selected = remember(version) { androidx.compose.runtime.mutableStateOf(prefs.getString("theme", "wave") ?: "wave") }
     val picker = androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importThemeFrom(context, uri)?.let { selected.value = it }
     }
-    Card("Kart teması") {
-        Text("Kamera deliğine basılı tutunca bu temayla açılır. Basılı tut: temanın kodunu kopyala (Mac'te de açılır).",
+    Card(L("Card theme", "Kart teması")) {
+        Text(L("Used by the island and the lock screen bar. Long-press a theme to copy its code (it opens on the Mac too).",
+            "Ada ve kilit ekranı çubuğu bu temayı kullanır. Temaya basılı tut: kodunu kopyala (Mac'te de açılır)."),
             color = Color.Gray, fontSize = 13.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { picker.launch(arrayOf("*/*")) }) { Text(".wavetheme aç") }
+            Button(onClick = { picker.launch(arrayOf("*/*")) }) { Text(L("Open .wavetheme", ".wavetheme aç")) }
             OutlinedButton(onClick = {
                 val clip = context.getSystemService(ClipboardManager::class.java).primaryClip
                 val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
                 importThemeText(context, text)?.let { selected.value = it }
-            }) { Text("Kodu yapıştır") }
+            }) { Text(L("Paste code", "Kodu yapıştır")) }
         }
         themes.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -300,7 +349,7 @@ private fun ThemePicker() {
                                 onLongClick = {
                                     val code = io.github.tunacode0.wavecard.core.ThemeStore.shareCode(t)
                                     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("WaveCard", code))
-                                    toast(context, "“${t.displayName}” kodu kopyalandı")
+                                    toast(context, L("Copied the code of “${t.displayName}”", "“${t.displayName}” kodu kopyalandı"))
                                 },
                             )
                             .padding(12.dp),
@@ -313,7 +362,7 @@ private fun ThemePicker() {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(if (t.layout == io.github.tunacode0.wavecard.core.ThemeLayout.oneUI) "One UI" else "WaveCard",
                                 color = Color.Gray, fontSize = 12.sp)
-                            if (t.id in customIds) Text("Sil", color = Color(0xFFFF6B6B), fontSize = 12.sp,
+                            if (t.id in customIds) Text(L("Delete", "Sil"), color = Color(0xFFFF6B6B), fontSize = 12.sp,
                                 modifier = Modifier.clickable {
                                     io.github.tunacode0.wavecard.core.ThemeStore.delete(context, t.id)
                                     if (selected.value == t.id) selected.value = "wave"
@@ -330,7 +379,7 @@ private fun ThemePicker() {
 
 /** Güncellemeler: GitHub'dan otomatik indir + kur */
 @Composable
-private fun UpdatesSection() {
+private fun UpdatesSection(tick: Int) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val U = io.github.tunacode0.wavecard.core.Updater
     val prefs = remember { context.getSharedPreferences("wavecard", android.content.Context.MODE_PRIVATE) }
@@ -342,11 +391,12 @@ private fun UpdatesSection() {
     LaunchedEffect(confirm) {
         confirm?.let { i -> U.pendingConfirm.value = null; try { context.startActivity(i) } catch (_: Throwable) {} }
     }
-    val canInstall = context.packageManager.canRequestPackageInstalls()
-    Card("Güncellemeler") {
-        Text("Sürüm ${U.currentVersion(context)}" + if (status.isNotEmpty()) " · $status" else "", color = Color.White)
+    // İzin ayarlarından dönünce güncellensin (her saniye yeniden okunur)
+    val canInstall = remember(tick) { context.packageManager.canRequestPackageInstalls() }
+    Card(L("Updates", "Güncellemeler")) {
+        Text(L("Version ", "Sürüm ") + U.currentVersion(context) + if (status.isNotEmpty()) " · $status" else "", color = Color.White)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Otomatik güncelle", color = Color.White, modifier = Modifier.padding(top = 12.dp))
+            Text(L("Update automatically", "Otomatik güncelle"), color = Color.White, modifier = Modifier.padding(top = 12.dp))
             androidx.compose.material3.Switch(checked = auto.value, onCheckedChange = {
                 auto.value = it; prefs.edit().putBoolean(U.PREF_AUTO, it).apply()
             })
@@ -354,20 +404,21 @@ private fun UpdatesSection() {
         val notifOk = Build.VERSION.SDK_INT < 33 ||
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         if (!notifOk) {
-            Text("İndirme ilerlemesini bildirimde görmek için bildirim izni ver.", color = Color.Gray, fontSize = 13.sp)
+            Text(L("Allow notifications to see the download progress.", "İndirme ilerlemesini bildirimde görmek için bildirim izni ver."), color = Color.Gray, fontSize = 13.sp)
             OutlinedButton(onClick = {
                 (context as? android.app.Activity)?.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 3)
-            }) { Text("Bildirim izni") }
+            }) { Text(L("Allow notifications", "Bildirim izni")) }
         }
         if (!canInstall) {
-            Text("Güncellemeleri kurabilmesi için WaveCard'a \"Bilinmeyen uygulamaları yükle\" izni ver.", color = Color.Gray, fontSize = 13.sp)
+            Text(L("Allow WaveCard to “install unknown apps” so it can install updates.",
+                "Güncellemeleri kurabilmesi için WaveCard'a \"Bilinmeyen uygulamaları yükle\" izni ver."), color = Color.Gray, fontSize = 13.sp)
             OutlinedButton(onClick = {
                 try { context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))) } catch (_: Throwable) {}
-            }) { Text("İzni aç") }
+            }) { Text(L("Allow", "İzni aç")) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { U.check(context, userInitiated = true) }) { Text("Şimdi denetle") }
-            available?.let { r -> if (!auto.value) OutlinedButton(onClick = { U.downloadAndInstall(context, r) }) { Text("${r.version} yükle") } }
+            Button(onClick = { U.check(context, userInitiated = true) }) { Text(L("Check now", "Şimdi denetle")) }
+            available?.let { r -> if (!auto.value) OutlinedButton(onClick = { U.downloadAndInstall(context, r) }) { Text(L("Install ${r.version}", "${r.version} yükle")) } }
         }
     }
 }
@@ -379,14 +430,15 @@ private fun LockScreenSection() {
     val prefs = remember { context.getSharedPreferences("wavecard", android.content.Context.MODE_PRIVATE) }
     val key = io.github.tunacode0.wavecard.island.LockPillController.PREF
     val on = remember { androidx.compose.runtime.mutableStateOf(prefs.getBoolean(key, true)) }
-    Card("Kilit ekranı") {
+    Card(L("Lock screen", "Kilit ekranı")) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Müzik çubuğu", color = Color.White, modifier = Modifier.padding(top = 12.dp))
+            Text(L("Music bar", "Müzik çubuğu"), color = Color.White, modifier = Modifier.padding(top = 12.dp))
             androidx.compose.material3.Switch(checked = on.value, onCheckedChange = {
                 on.value = it; prefs.edit().putBoolean(key, it).apply()
             })
         }
-        Text("Telefon kilitliyken altta kapak, şarkı adı ve ⏮ ⏯ ⏭. Kapağa basılı tut → WaveCard adası açılır.",
+        Text(L("While the phone is locked: the cover, the song and ⏮ ⏯ ⏭ at the bottom. Hold the cover and it grows into the card.",
+            "Telefon kilitliyken altta kapak, şarkı adı ve ⏮ ⏯ ⏭. Kapağa basılı tut → karta dönüşür."),
             color = Color.Gray, fontSize = 13.sp)
     }
 }
@@ -403,27 +455,28 @@ private fun CameraSection() {
     val x = remember(auto.value) { androidx.compose.runtime.mutableFloatStateOf(hole.cx / dm.widthPixels) }
     val y = remember(auto.value) { androidx.compose.runtime.mutableFloatStateOf(hole.cy / dm.density) }
     val r = remember(auto.value) { androidx.compose.runtime.mutableFloatStateOf(hole.r / dm.density) }
-    Card("Kamera konumu") {
-        Text("Ada kamera deliğinden açılır. Yer tutmuyorsa elle ayarla; ayarlarken ekranın üstünde pembe bir halka belirir, onu kameraya hizala.",
+    Card(L("Camera position", "Kamera konumu")) {
+        Text(L("The island opens from the camera hole. If it's off, set it by hand: a pink ring appears at the top of the screen — line it up with the camera.",
+            "Ada kamera deliğinden açılır. Yer tutmuyorsa elle ayarla; ayarlarken ekranın üstünde pembe bir halka belirir, onu kameraya hizala."),
             color = Color.Gray, fontSize = 13.sp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Otomatik algıla", color = Color.White, modifier = Modifier.padding(top = 12.dp))
+            Text(L("Detect automatically", "Otomatik algıla"), color = Color.White, modifier = Modifier.padding(top = 12.dp))
             androidx.compose.material3.Switch(checked = auto.value, onCheckedChange = { on ->
                 if (on) prefs.edit().putBoolean(H.AUTO, true).apply() else H.startManual(context)
                 auto.value = on
             })
         }
         if (!auto.value) {
-            SliderRow("Yatay", x.floatValue, 0f..1f, "%${(x.floatValue * 100).toInt()}") { x.floatValue = it; prefs.edit().putFloat(H.X, it).apply() }
-            SliderRow("Dikey", y.floatValue, 0f..60f, "${y.floatValue.toInt()} dp") { y.floatValue = it; prefs.edit().putFloat(H.Y, it).apply() }
-            SliderRow("Boyut", r.floatValue, 4f..30f, "${(r.floatValue * 2).toInt()} dp") { r.floatValue = it; prefs.edit().putFloat(H.R, it).apply() }
+            SliderRow(L("Across", "Yatay"), x.floatValue, 0f..1f, "%${(x.floatValue * 100).toInt()}") { x.floatValue = it; prefs.edit().putFloat(H.X, it).apply() }
+            SliderRow(L("Down", "Dikey"), y.floatValue, 0f..60f, "${y.floatValue.toInt()} dp") { y.floatValue = it; prefs.edit().putFloat(H.Y, it).apply() }
+            SliderRow(L("Size", "Boyut"), r.floatValue, 4f..30f, "${(r.floatValue * 2).toInt()} dp") { r.floatValue = it; prefs.edit().putFloat(H.R, it).apply() }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { x.floatValue = 0.08f; prefs.edit().putFloat(H.X, 0.08f).apply() }) { Text("Sol") }
-                OutlinedButton(onClick = { x.floatValue = 0.5f; prefs.edit().putFloat(H.X, 0.5f).apply() }) { Text("Orta") }
-                OutlinedButton(onClick = { x.floatValue = 0.92f; prefs.edit().putFloat(H.X, 0.92f).apply() }) { Text("Sağ") }
+                OutlinedButton(onClick = { x.floatValue = 0.08f; prefs.edit().putFloat(H.X, 0.08f).apply() }) { Text(L("Left", "Sol")) }
+                OutlinedButton(onClick = { x.floatValue = 0.5f; prefs.edit().putFloat(H.X, 0.5f).apply() }) { Text(L("Center", "Orta")) }
+                OutlinedButton(onClick = { x.floatValue = 0.92f; prefs.edit().putFloat(H.X, 0.92f).apply() }) { Text(L("Right", "Sağ")) }
             }
         } else {
-            Text("Algılanan: merkez (${hole.cx.toInt()}, ${hole.cy.toInt()}) px · çap ${(hole.r * 2).toInt()} px", color = Color.Gray, fontSize = 12.sp)
+            Text(L("Detected: center", "Algılanan: merkez") + " (${hole.cx.toInt()}, ${hole.cy.toInt()}) px · " + L("diameter", "çap") + " ${(hole.r * 2).toInt()} px", color = Color.Gray, fontSize = 12.sp)
         }
     }
 }
@@ -442,16 +495,16 @@ private fun toast(c: android.content.Context, msg: String) = android.widget.Toas
 /** Metin (dosya içeriği, düz JSON ya da "wavetheme:" kodu) → içe aktar; başarılıysa temayı seçer ve kimliğini döner */
 fun importThemeText(c: android.content.Context, text: String): String? {
     val t = io.github.tunacode0.wavecard.core.ThemeStore.import(c, text)
-    if (t == null) { toast(c, "Bu bir WaveCard teması değil"); return null }
+    if (t == null) { toast(c, L("That isn't a WaveCard theme", "Bu bir WaveCard teması değil")); return null }
     c.getSharedPreferences("wavecard", android.content.Context.MODE_PRIVATE).edit().putString("theme", t.id).apply()
     ProbeState.themesVersion.value++
-    toast(c, "“${t.displayName}” eklendi ve seçildi")
+    toast(c, L("Added and selected “${t.displayName}”", "“${t.displayName}” eklendi ve seçildi"))
     return t.id
 }
 
 fun importThemeFrom(c: android.content.Context, uri: Uri): String? {
     val text = runCatching { c.contentResolver.openInputStream(uri)?.use { it.readBytes().take(512_000).toByteArray().decodeToString() } }.getOrNull()
-    if (text == null) { toast(c, "Dosya okunamadı"); return null }
+    if (text == null) { toast(c, L("Couldn't read the file", "Dosya okunamadı")); return null }
     return importThemeText(c, text)
 }
 
@@ -470,6 +523,6 @@ private fun Card(title: String, content: @Composable () -> Unit) {
 private fun PermRow(label: String, ok: Boolean, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text((if (ok) "✅ " else "⚪️ ") + label, color = Color.White, modifier = Modifier.weight(1f).padding(top = 10.dp))
-        if (!ok) OutlinedButton(onClick = onClick) { Text("Aç") }
+        if (!ok) OutlinedButton(onClick = onClick) { Text(L("Open", "Aç")) }
     }
 }
