@@ -100,6 +100,7 @@ WaveCard/
   Package.swift, build.sh, Resources/   # Swift package, build script, Info.plist & localizations
   Sources/WaveCard/                      # app sources
 docs/images/                             # README images
+themes/                                  # extra themes as importable .wavetheme files
 PARITY.md                                # cross-platform feature checklist
 ```
 
