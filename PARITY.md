@@ -22,6 +22,7 @@ Durum: ✅ var · ⏳ planlandı (port bekliyor) · ➖ bu platformda karşılı
 | Tempo eşitleme (1.1.0): BPM sesten ölçülür (bas/tiz başlangıç zarfı, 256 örnek adım, ~6,5 sn öz-ilinti, 120 BPM ön kabulü, yarım tempo düzeltmesi); hız = BPM/120 (0,55–1,7), BPM yoksa 1; varsayılan açık, kapalıyken elle hız 25–200 %. Spotify audio-features 2024'ten beri kapalı | ✅ | ⏳ | ⏳ |
 | Listeden şarkı seçince kaynak uygulama öne gelmesin (1.1.3): Spotify Web API `PUT /me/player/play` (kapsam user-modify-playback-state), olmazsa yerel komut + uygulamayı geri gizle | ✅ | ⏳ | ⏳ |
 | Android ilk beta (1.1.0-beta1): Ada (kamera deliği), Mac kart düzenleri birebir, 15 tema, .wavetheme içe/dışa aktarma, kamera konumu ayarı | ➖ | ➖ | ✅ |
+| Otomatik güncelleme (1.2.0): GitHub Releases'ten 6 saatte bir denetle, indir, doğrula (paket/sürüm/imza), kur. Mac: "v…" + .dmg, kart kapalıyken değiştir + yeniden başlat · Android: "android-v…" + .apk, PackageInstaller (imza sertifikası eşleşmeli) | ✅ | ⏳ | ✅ |
 | İlk açılış sorusu: "Sistem açılınca başlasın mı?" — yalnızca bir kez, 5 sn kilitli, kapatılamaz (1.0.2) | ✅ | ⏳ | ➖ (Android'de karşılığı yok) |
 | Kapaktan palet (k-means), kapaksız şarkı paleti (FNV-1a) | ✅ | ⏳ | ⏳ |
 | Renk uyumu (Analog/Tamamlayıcı/Üçlü/Monokrom, kapağı takip eden) | ✅ | ⏳ | ⏳ |

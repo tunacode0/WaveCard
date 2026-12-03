@@ -19,6 +19,7 @@ Built natively for Apple Silicon with SwiftUI, Core Audio and Accelerate — no 
 - **Menu bar first** — opens from the menu bar with a spring animation, briefly appears when the song changes, live menu bar icon.
 - **Keyboard** — customizable global shortcuts (show/hide, play/pause, next, previous; default ⌃⌥W to toggle). While the card is open: Space, ←/→, ↑/↓, ⎋.
 - **Efficient** — animations sleep when nothing is playing; ~30 MB of memory while the card is closed.
+- **Updates itself** — checks GitHub every few hours and installs new versions while the card is closed (Settings › Updates). Android does the same.
 - **English and Turkish** — English by default; switch in **Settings › General › Language**.
 
 ![Built-in themes](docs/images/themes.png)

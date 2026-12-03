@@ -92,6 +92,7 @@ class ProbeIslandService : AccessibilityService() {
             ProbeState.islandInfo.value = "Ada eklenemedi: ${e.message}"
         }
         HoleConfig.prefs(this).registerOnSharedPreferenceChangeListener(prefsListener)
+        io.github.tunacode0.wavecard.core.Updater.schedule(this)
         ProbeState.log(ProbeState.islandInfo.value + " · delik merkez (${hole.cx.toInt()}, ${hole.cy.toInt()}) r=${hole.r.toInt()}")
     }
 

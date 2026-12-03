@@ -186,6 +186,7 @@ private fun ProbeScreen(
         Text("WaveCard · Test", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
         Text(screen, color = Color.Gray, fontSize = 13.sp)
 
+        UpdatesSection()
         ThemePicker()
         CameraSection()
 
@@ -287,6 +288,37 @@ private fun ThemePicker() {
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
+        }
+    }
+}
+
+/** Güncellemeler: GitHub'dan otomatik indir + kur */
+@Composable
+private fun UpdatesSection() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val U = io.github.tunacode0.wavecard.core.Updater
+    val prefs = remember { context.getSharedPreferences("wavecard", android.content.Context.MODE_PRIVATE) }
+    val auto = remember { androidx.compose.runtime.mutableStateOf(prefs.getBoolean(U.PREF_AUTO, true)) }
+    val status by U.status.collectAsState()
+    val available by U.available.collectAsState()
+    val canInstall = context.packageManager.canRequestPackageInstalls()
+    Card("Güncellemeler") {
+        Text("Sürüm ${U.currentVersion(context)}" + if (status.isNotEmpty()) " · $status" else "", color = Color.White)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Otomatik güncelle", color = Color.White, modifier = Modifier.padding(top = 12.dp))
+            androidx.compose.material3.Switch(checked = auto.value, onCheckedChange = {
+                auto.value = it; prefs.edit().putBoolean(U.PREF_AUTO, it).apply()
+            })
+        }
+        if (!canInstall) {
+            Text("Güncellemeleri kurabilmesi için WaveCard'a \"Bilinmeyen uygulamaları yükle\" izni ver.", color = Color.Gray, fontSize = 13.sp)
+            OutlinedButton(onClick = {
+                try { context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))) } catch (_: Throwable) {}
+            }) { Text("İzni aç") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { U.check(context, userInitiated = true) }) { Text("Şimdi denetle") }
+            available?.let { r -> if (!auto.value) OutlinedButton(onClick = { U.downloadAndInstall(context, r) }) { Text("${r.version} yükle") } }
         }
     }
 }

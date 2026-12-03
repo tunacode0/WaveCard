@@ -41,6 +41,8 @@ final class AppSettings: ObservableObject {
     }
     /// Şarkı değişince kart birkaç saniye belirip kaybolur
     @Published var autoPeek: Bool { didSet { d.set(autoPeek, forKey: "autoPeek") } }
+    /// GitHub'dan yeni sürümü kendiliğinden indirip kur (varsayılan açık)
+    @Published var autoUpdate: Bool { didSet { d.set(autoUpdate, forKey: "autoUpdate") } }
     /// Sistem geneli kısayolları etkin mi
     @Published var hotkeyEnabled: Bool { didSet { d.set(hotkeyEnabled, forKey: "hotkeyEnabled") } }
     /// Eylem → kısayol (ShortcutAction.rawValue anahtarlı)
@@ -72,7 +74,7 @@ final class AppSettings: ObservableObject {
         "iconStyle": MenuBarIconStyle.liveWave.rawValue,
         "closeOnOutsideClick": true, "showCardOnLaunch": false,
         "themeID": ThemeSpec.waveCard.id,
-        "autoPeek": true, "hotkeyEnabled": true,
+        "autoPeek": true, "hotkeyEnabled": true, "autoUpdate": true,
         "performance": PerformanceMode.balanced.rawValue,
         "language": AppLanguage.english.rawValue,
     ]
@@ -90,6 +92,7 @@ final class AppSettings: ObservableObject {
         showCardOnLaunch = d.bool(forKey: "showCardOnLaunch")
         themeID = d.string(forKey: "themeID") ?? ThemeSpec.waveCard.id
         autoPeek = d.bool(forKey: "autoPeek")
+        autoUpdate = d.bool(forKey: "autoUpdate")
         hotkeyEnabled = d.bool(forKey: "hotkeyEnabled")
         if let data = d.data(forKey: "shortcuts"),
            let saved = try? JSONDecoder().decode([String: KeyCombo].self, from: data) {
@@ -316,6 +319,8 @@ struct SettingsView: View {
                 Toggle(L("Close the card when clicking outside", "Dışarı tıklayınca kartı kapat"), isOn: $settings.closeOnOutsideClick)
             }
 
+            UpdatesSection(settings: settings)
+
             ShortcutsSection(settings: settings)
 
             Section {
@@ -401,11 +406,43 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 enum AppInfo {
     static let creator = "Tuna Büyükpınar"
     static var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.3"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.2.0"
     }
 }
 
 // MARK: - Klavye kısayolları
+
+/// Güncellemeler: otomatik kurulum + elle denetleme
+private struct UpdatesSection: View {
+    @ObservedObject var settings: AppSettings
+    @ObservedObject private var updater = Updater.shared
+
+    var body: some View {
+        Section {
+            Toggle(L("Install updates automatically", "Güncellemeleri otomatik yükle"), isOn: $settings.autoUpdate)
+            HStack {
+                Text(updater.statusText.isEmpty ? L("Version \(Updater.currentVersion)", "Sürüm \(Updater.currentVersion)") : updater.statusText)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                Spacer()
+                if case .checking = updater.status { ProgressView().controlSize(.small) }
+                if case .downloading = updater.status { ProgressView().controlSize(.small) }
+                if case .available = updater.status, let r = updater.pendingRelease, !settings.autoUpdate {
+                    Button(L("Install", "Yükle")) { updater.install(r, userInitiated: true) }
+                        .buttonStyle(.borderedProminent)
+                }
+                Button(L("Check Now", "Şimdi Denetle")) { updater.check(userInitiated: true) }
+            }
+        } header: {
+            Text(L("Updates", "Güncellemeler"))
+        } footer: {
+            Text(L("WaveCard checks GitHub every few hours. New versions are installed while the card is closed, then WaveCard relaunches. macOS may ask for permissions again after an update.",
+                   "WaveCard birkaç saatte bir GitHub'ı denetler. Yeni sürüm kart kapalıyken kurulur ve WaveCard yeniden açılır. Güncellemeden sonra macOS izinleri yeniden sorabilir."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
 
 /// "Dalgalar tempoyu izlesin" + canlı BPM
 private struct TempoSyncRow: View {

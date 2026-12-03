@@ -125,6 +125,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settings.showCardOnLaunch {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.open() }
         }
+        // GitHub'dan otomatik güncelleme (kart açıkken kurulum ertelenir)
+        Updater.shared.canInstallNow = { [weak self] in !(self?.isOpen ?? false) }
+        Updater.shared.start(settings: settings)
+
         // İlk açılışta bir kez: "Mac açılınca başlasın mı?"
         if LoginPromptController.needed {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
@@ -211,6 +215,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: L("Settings…", "Ayarlar…"), action: #selector(openSettings), keyEquivalent: ",").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: L("About WaveCard", "WaveCard Hakkında"), action: #selector(showAbout), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("Check for Updates…", "Güncellemeleri Denetle…"), action: #selector(checkForUpdates), keyEquivalent: "").target = self
         menu.addItem(withTitle: L("Quit WaveCard", "Çıkış"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
 
@@ -291,6 +296,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             tinted.draw(in: NSRect(x: (rect.width - w) / 2, y: (rect.height - h) / 2 - 6, width: w, height: h))
             return true
         }
+    }
+
+    @objc private func checkForUpdates() {
+        openSettings()
+        Updater.shared.check(userInitiated: true)
     }
 
     @objc private func togglePin() {

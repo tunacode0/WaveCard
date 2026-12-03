@@ -1,3 +1,4 @@
+import os
 import AppKit
 import Combine
 import Foundation
@@ -30,6 +31,9 @@ struct PlaylistContent: Equatable {
 /// • Bağlam: GET /me/player  • Liste: GET /playlists/{id} (+ /items)  • Albüm: GET /albums/{id}
 /// • Beğenilenler: GET /me/tracks  • Sıradakiler: GET /me/player/queue
 /// Yanıtlar hoşgörülü okunur (yeni "item" ve eski "track" alanlarının ikisi de tanınır).
+/// Tanılama kaydı: `log show --predicate 'subsystem == "com.local.wavecard"'`
+let spotifyLog = Logger(subsystem: "com.local.wavecard", category: "spotify")
+
 final class SpotifyAPI {
     private let auth: SpotifyAuth
     init(auth: SpotifyAuth) { self.auth = auth }
@@ -73,11 +77,13 @@ final class SpotifyAPI {
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = payload
-            let (_, resp) = try await URLSession.shared.data(for: req)
+            let (data, resp) = try await URLSession.shared.data(for: req)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             if (200..<300).contains(code) { return }
             if code == 401 && attempt == 0 { continue }
-            throw SpotifyError.http(code, "")
+            let message = (((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["error"] as? [String: Any])?["message"] as? String ?? ""
+            spotifyLog.error("PUT /me/player/play → \(code, privacy: .public) \(message, privacy: .public)")
+            throw SpotifyError.http(code, message)
         }
     }
 
@@ -353,6 +359,7 @@ final class PlaylistStore: ObservableObject, @unchecked Sendable {
 
     func play(_ row: SpotifyTrack) {
         let context = content?.contextURI
+        spotifyLog.info("play: canControlPlayback=\(self.auth.canControlPlayback, privacy: .public) context=\(context ?? "nil", privacy: .public)")
         guard auth.canControlPlayback else {
             np.playSpotify(uri: row.uri, context: context)
             return
@@ -366,6 +373,7 @@ final class PlaylistStore: ObservableObject, @unchecked Sendable {
             do {
                 try await self.api.play(contextURI: isCollection ? nil : context, uris: uris, offsetURI: row.uri)
             } catch {
+                spotifyLog.error("Web API play failed: \(String(describing: error), privacy: .public)")
                 // Etkin cihaz yok, Premium yok vb. → eski yol (Spotify'ı geri gizler)
                 await MainActor.run { self.np.playSpotify(uri: row.uri, context: context) }
             }
