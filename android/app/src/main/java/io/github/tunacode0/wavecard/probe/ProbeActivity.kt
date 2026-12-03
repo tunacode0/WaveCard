@@ -301,6 +301,11 @@ private fun UpdatesSection() {
     val auto = remember { androidx.compose.runtime.mutableStateOf(prefs.getBoolean(U.PREF_AUTO, true)) }
     val status by U.status.collectAsState()
     val available by U.available.collectAsState()
+    val confirm by U.pendingConfirm.collectAsState()
+    // Kurulum onayı bekliyorsa: ekrandayken Android'in "Güncelle" penceresini aç
+    LaunchedEffect(confirm) {
+        confirm?.let { i -> U.pendingConfirm.value = null; try { context.startActivity(i) } catch (_: Throwable) {} }
+    }
     val canInstall = context.packageManager.canRequestPackageInstalls()
     Card("Güncellemeler") {
         Text("Sürüm ${U.currentVersion(context)}" + if (status.isNotEmpty()) " · $status" else "", color = Color.White)

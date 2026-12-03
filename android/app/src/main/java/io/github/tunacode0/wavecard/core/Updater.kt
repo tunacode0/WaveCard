@@ -38,6 +38,10 @@ object Updater {
 
     val status = MutableStateFlow("")
     val available = MutableStateFlow<Release?>(null)
+    /** Android'in "Güncelle" onay ekranı: uygulama ekrandaysa oradan açılır (arka plandan açmayı sistem engelleyebilir) */
+    val pendingConfirm = MutableStateFlow<Intent?>(null)
+
+    private fun log(msg: String) { Log.i(TAG, msg); }
 
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -141,15 +145,19 @@ object Updater {
         io.execute {
             try {
                 status.value = L("Downloading ${rel.version}…", "${rel.version} indiriliyor…")
+                log("download ${rel.apkUrl}")
                 val file = File(app.cacheDir, "update.apk")
                 val conn = URL(rel.apkUrl).openConnection() as HttpURLConnection
                 conn.setRequestProperty("User-Agent", "WaveCard-Updater")
                 conn.instanceFollowRedirects = true
                 conn.connectTimeout = 15_000; conn.readTimeout = 60_000
                 conn.inputStream.use { input -> file.outputStream().use { input.copyTo(it) } }
+                log("downloaded ${file.length()} bytes")
                 verify(app, file)
+                log("verified, installing")
                 status.value = L("Installing ${rel.version}…", "${rel.version} kuruluyor…")
                 install(app, file)
+                log("session committed")
             } catch (e: Throwable) {
                 Log.w(TAG, "update failed", e)
                 status.value = L("Update failed: ${e.message}", "Güncelleme başarısız: ${e.message}")
@@ -165,7 +173,11 @@ object Updater {
         val mine = pm.getPackageInfo(c.packageName, flags)
         require(incoming.packageName == c.packageName) { L("different app", "farklı uygulama") }
         require(code(incoming) > code(mine)) { L("not newer", "daha yeni değil") }
-        require(certs(incoming) == certs(mine) && certs(mine).isNotEmpty()) { L("signature mismatch", "imza uyuşmuyor") }
+        // Bazı cihazlar arşivdeki imzayı okuyamaz (boş döner): o zaman denetimi Android'in kendisine bırak —
+        // sistem farklı anahtarla imzalı bir güncellemeyi zaten kurmaz.
+        val inc = certs(incoming)
+        log("verify: pkg=${incoming.packageName} code=${code(incoming)} > ${code(mine)} certs=${inc.size}")
+        if (inc.isNotEmpty()) require(inc == certs(mine)) { L("signature mismatch", "imza uyuşmuyor") }
     }
 
     @Suppress("DEPRECATION")
@@ -173,7 +185,7 @@ object Updater {
 
     @Suppress("DEPRECATION")
     private fun certs(p: PackageInfo): Set<String> {
-        val sigs = if (Build.VERSION.SDK_INT >= 28) p.signingInfo?.apkContentsSigners else p.signatures
+        val sigs = (if (Build.VERSION.SDK_INT >= 28) p.signingInfo?.apkContentsSigners else null) ?: p.signatures
         val md = MessageDigest.getInstance("SHA-256")
         return sigs.orEmpty().map { s -> md.digest(s.toByteArray()).joinToString("") { "%02x".format(it) } }.toSet()
     }
@@ -202,12 +214,19 @@ object Updater {
                     @Suppress("DEPRECATION")
                     val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
                     confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    Log.i(TAG, "pending user action")
                     status.value = L("Tap Update to finish", "Bitirmek için Güncelle'ye dokun")
-                    try { context.startActivity(confirm) } catch (_: Throwable) { notifyConfirm(context, confirm) }
+                    // Uygulama ekrandaysa onay oradan açılır; her ihtimale karşı bildirim de gösterilir
+                    pendingConfirm.value = confirm
+                    notifyConfirm(context, confirm)
+                    try { context.startActivity(confirm) } catch (_: Throwable) {}
                 }
-                PackageInstaller.STATUS_SUCCESS -> status.value = L("Updated", "Güncellendi")
-                else -> status.value = L("Update failed: ", "Güncelleme başarısız: ") +
-                    (intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "?")
+                PackageInstaller.STATUS_SUCCESS -> { Log.i(TAG, "installed"); status.value = L("Updated", "Güncellendi") }
+                else -> {
+                    val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "?"
+                    Log.w(TAG, "install failed: $msg")
+                    status.value = L("Update failed: ", "Güncelleme başarısız: ") + msg
+                }
             }
         }
 

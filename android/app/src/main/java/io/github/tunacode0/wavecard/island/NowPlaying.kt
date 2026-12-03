@@ -68,7 +68,8 @@ class NowPlaying(private val context: Context) {
         if (c == null) {
             if (trackKey != "none") {
                 trackKey = "none"; title = L("Nothing playing", "Çalan bir şey yok"); artist = ""; sourceName = "WaveCard"
-                packageName = ""; artwork = null; blurredArt = null; appGlyph = null; trackVersion++; trackChangedAt = now
+                packageName = ""; artwork = null; blurredArt = null; artSource = null; artPendingSince = 0.0
+                appGlyph = null; trackVersion++; trackChangedAt = now
                 setPalette(Palette.fallback)
             }
             return
@@ -77,7 +78,19 @@ class NowPlaying(private val context: Context) {
         val t = md?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty()
         val a = md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST).orEmpty()
         val key = "${c.packageName}|$t|$a"
-        if (key == trackKey) return
+        val art = md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            ?: md?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+        if (key == trackKey) {
+            // Spotify vb. kapağı şarkı adından SONRA ayrı bir güncellemeyle gönderir: gelince/değişince al
+            if (art != null && art !== artSource) setArtwork(art, key, t, a)
+            else if (art == null && artPendingSince > 0 && now - artPendingSince > 2.5) {
+                // Bu şarkının kapağı yok: önceki şarkınınki kalmasın
+                artPendingSince = 0.0
+                artSource = null; artwork = null; blurredArt = null; trackVersion++
+                worker.execute { val pal = Palette.forTrack("$t|$a"); if (trackKey == key) setPalette(pal) }
+            }
+            return
+        }
         trackKey = key
         title = t.ifEmpty { L("Unknown track", "Bilinmeyen parça") }
         artist = a
@@ -86,19 +99,34 @@ class NowPlaying(private val context: Context) {
             sourceName = appLabel(c.packageName)
             appGlyph = glyphCache.getOrPut(c.packageName) { monoGlyph(c.packageName) }
         }
-        val art = md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART)
-            ?: md?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
-        artwork = art?.let { scaled(it, 512) }
+        trackChangedAt = now
+        if (art != null) setArtwork(art, key, t, a)
+        else {
+            // Kapak henüz gelmedi: önceki kapak birkaç saniye kalsın (boş bir an yerine), yenisi gelince değişir
+            artPendingSince = now
+            if (artwork == null) {
+                trackVersion++
+                worker.execute { val pal = Palette.forTrack("$t|$a"); if (trackKey == key) setPalette(pal) }
+            }
+        }
+        refreshOutput()
+    }
+
+    /** Kapağın asıl (ölçeklenmemiş) nesnesi: aynı kapağı her karede yeniden işlememek için */
+    private var artSource: Bitmap? = null
+    private var artPendingSince = 0.0
+
+    private fun setArtwork(art: Bitmap, key: String, t: String, a: String) {
+        artSource = art
+        artPendingSince = 0.0
+        artwork = scaled(art, 512)
         blurredArt = artwork?.let { blurCheap(it) }
         trackVersion++
-        trackChangedAt = now
-        val forKey = key
         val image = artwork
         worker.execute {
             val pal = image?.let { runCatching { Palette.extract(it) }.getOrNull() } ?: Palette.forTrack("$t|$a")
-            if (trackKey == forKey) setPalette(pal)
+            if (trackKey == key) setPalette(pal)
         }
-        refreshOutput()
     }
 
     private fun setPalette(p: List<Rgb>) {
