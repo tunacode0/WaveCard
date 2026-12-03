@@ -56,8 +56,8 @@ class NowPlaying(private val context: Context) {
     /** Kontrol düğmesine basılınca bir sonraki karede taze oku */
     private fun invalidateState() { lastIpc = -1.0 }
 
-    val isPlaying get() = ProbeState.demo != null || st?.state == PlaybackState.STATE_PLAYING
-    val durationMs get() = ProbeState.demo?.durationMs ?: md?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.takeIf { it > 0 } ?: 0L
+    val isPlaying get() = ProbeState.demo != null || (sample != null && controller == null) || st?.state == PlaybackState.STATE_PLAYING
+    val durationMs get() = ProbeState.demo?.durationMs ?: sample?.takeIf { controller == null }?.durationMs ?: md?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.takeIf { it > 0 } ?: 0L
     val canSeek get() = durationMs > 0 && ((st?.actions ?: 0L) and PlaybackState.ACTION_SEEK_TO) != 0L
 
     /** İleri/geri sarma isteği: müzik uygulaması yeni konumu bildirene kadar tutamak hedefte kalsın */
@@ -66,7 +66,7 @@ class NowPlaying(private val context: Context) {
 
     /** Şu anki konum (ms), son güncellemeden bu yana geçen süreyle */
     fun positionMs(): Long {
-        ProbeState.demo?.let { return it.startPos + (SystemClock.elapsedRealtime() - it.startedAt) }
+        (ProbeState.demo ?: sample?.takeIf { controller == null })?.let { return it.startPos + (SystemClock.elapsedRealtime() - it.startedAt) }
         val st = st ?: return 0
         val now = SystemClock.elapsedRealtime()
         var p = st.position
@@ -84,8 +84,12 @@ class NowPlaying(private val context: Context) {
     }
 
     /** Her karede çağrılabilir: değişiklik yoksa iş yapmaz */
+    /** Ayarlar ekranı önizlemesi: çalan bir şey yoksa bu örnek şarkı gösterilir (adanın kendisini etkilemez) */
+    var sample: io.github.tunacode0.wavecard.probe.DemoTrack? = null
+
     fun refresh(now: Double) {
-        ProbeState.demo?.let { d ->
+        io.github.tunacode0.wavecard.probe.ProbeMediaListener.refreshTopDirect(context)
+        (ProbeState.demo ?: sample?.takeIf { ProbeState.topController == null })?.let { d ->
             val key = "demo|${d.title}"
             if (trackKey != key) {
                 trackKey = key; title = d.title; artist = d.artist; sourceName = L("Music", "Müzik"); packageName = ""
@@ -95,7 +99,6 @@ class NowPlaying(private val context: Context) {
             }
             return
         }
-        io.github.tunacode0.wavecard.probe.ProbeMediaListener.refreshTopDirect(context)
         val c = ProbeState.topController
         if (c === controller && now - lastIpc < 0.25) return
         controller = c
@@ -207,6 +210,13 @@ class NowPlaying(private val context: Context) {
                 it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); context.startActivity(it)
             }
         } catch (_: Throwable) {}
+    }
+
+    /** Tema önizleme görselleri için (arka planda): örnek şarkıyı ve paletini hemen uygula */
+    fun applySampleNow(d: io.github.tunacode0.wavecard.probe.DemoTrack, pal: List<Rgb>) {
+        title = d.title; artist = d.artist; sourceName = L("Music", "Müzik"); packageName = ""; appGlyph = null
+        artwork = scaled(d.art, 512); blurredArt = artwork?.let { blurCheap(it) }
+        palette = pal; trackKey = "sample|${d.title}"
     }
 
     /** Dil değişince: dile bağlı yazıları (ses çıkışı, "çalan bir şey yok") yeniden üret */

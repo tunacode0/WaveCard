@@ -57,6 +57,8 @@ dependencies {
     implementation(bom)
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")
+    // Ayarlar ekranındaki simgeler (R8 kullanılmayanları atar)
+    implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.core:core-ktx:1.19.1")
     // Baseline profile'ı kurulumda uygular: kart kodu ilk açılışta yorumlanmak yerine önceden derlenmiş olur

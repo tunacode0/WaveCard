@@ -29,6 +29,7 @@ Durum: ✅ var · ⏳ planlandı (port bekliyor) · ➖ bu platformda karşılı
 | Android 1.3.0-beta3 performans: medya bilgisi 4 Hz önbellek, kapak parmak izi (her karede yeniden işleme hatası), katmansız kademe/soluk dalga, sahte gölge, gölgelendirici/yazı önbelleği, tema listesi önbelleği, Visualizer ≤30 Hz, uyarlanabilir 30 fps + düşük kalite (yavaş cihaz). Galaxy M31: CPU %206 → %97 | ➖ | ⏳ | ✅ |
 | Android 1.3.0-beta4 ilk açılış: baseline profile, "yavaş cihaz" kaydı kalıcı (ilk kareden 30 fps), Visualizer arka planda başlar, tema listesi önceden okunur, servis başlayınca görünmez yüzeye ısınma çizimi (gölgelendirici derleme). M31 ilk açılış takılma %80 → %14 | ➖ | ⏳ | ✅ |
 | Uygulama dili (Android 1.3.0-beta6): ilk açılışta İngilizce, Dil bölümünden Türkçe (Mac'teki Ayarlar › Genel › Dil ile aynı); tüm ekran/kart/bildirim metinleri iki dilli | ✅ | ⏳ | ✅ |
+| Yeni ana ekran tasarımı (Android 1.3.0-beta6): canlı kart önizlemesi, "Başlarken" izin adımları + ilerleme, gerçek kart önizlemeli tema şeridi, gruplu ayarlar (Ada / Genel), kayan dil seçici, katlanır tanılama | ➖ | ⏳ | ✅ |
 | İlk açılış sorusu: "Sistem açılınca başlasın mı?" — yalnızca bir kez, 5 sn kilitli, kapatılamaz (1.0.2) | ✅ | ⏳ | ➖ (Android'de karşılığı yok) |
 | Kapaktan palet (k-means), kapaksız şarkı paleti (FNV-1a) | ✅ | ⏳ | ⏳ |
 | Renk uyumu (Analog/Tamamlayıcı/Üçlü/Monokrom, kapağı takip eden) | ✅ | ⏳ | ⏳ |
