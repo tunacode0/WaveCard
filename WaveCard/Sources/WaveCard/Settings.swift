@@ -23,6 +23,10 @@ final class AppSettings: ObservableObject {
     private let d = UserDefaults.standard
 
     @Published var sensitivity: Double { didSet { d.set(sensitivity, forKey: "sensitivity") } }
+    /// Dalga hızı şarkının temposunu (BPM) izler (varsayılan açık)
+    @Published var tempoSync: Bool { didSet { d.set(tempoSync, forKey: "tempoSync") } }
+    /// Tempo eşitleme kapalıyken elle seçilen hız (1 = varsayılan)
+    @Published var waveSpeed: Double { didSet { d.set(waveSpeed, forKey: "waveSpeed") } }
     @Published var iconStyle: MenuBarIconStyle { didSet { d.set(iconStyle.rawValue, forKey: "iconStyle") } }
     @Published var closeOnOutsideClick: Bool { didSet { d.set(closeOnOutsideClick, forKey: "closeOnOutsideClick") } }
     @Published var showCardOnLaunch: Bool { didSet { d.set(showCardOnLaunch, forKey: "showCardOnLaunch") } }
@@ -64,6 +68,7 @@ final class AppSettings: ObservableObject {
 
     static let defaults: [String: Any] = [
         "sensitivity": 1.0,
+        "tempoSync": true, "waveSpeed": 1.0,
         "iconStyle": MenuBarIconStyle.liveWave.rawValue,
         "closeOnOutsideClick": true, "showCardOnLaunch": false,
         "themeID": ThemeSpec.waveCard.id,
@@ -78,6 +83,8 @@ final class AppSettings: ObservableObject {
         Lang.current = lang
         language = lang
         sensitivity = d.double(forKey: "sensitivity")
+        tempoSync = d.bool(forKey: "tempoSync")
+        waveSpeed = d.double(forKey: "waveSpeed")
         iconStyle = MenuBarIconStyle(rawValue: d.integer(forKey: "iconStyle")) ?? .liveWave
         closeOnOutsideClick = d.bool(forKey: "closeOnOutsideClick")
         showCardOnLaunch = d.bool(forKey: "showCardOnLaunch")
@@ -273,10 +280,22 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                         .frame(width: 44, alignment: .trailing)
                 }
+                TempoSyncRow(settings: settings)
+                if !settings.tempoSync {
+                    HStack {
+                        Text(L("Wave speed", "Dalga hızı")).frame(width: 80, alignment: .leading)
+                        Slider(value: $settings.waveSpeed, in: 0.25...2.0)
+                        Text("\(Int((settings.waveSpeed * 100).rounded()))%")
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                            .frame(width: 44, alignment: .trailing)
+                    }
+                }
             } header: {
                 Text(L("Sound", "Ses"))
             } footer: {
-                Text(L("How strongly the waves react to the music. Applies to all themes.", "Dalgaların müziğe ne kadar güçlü tepki vereceği. Tüm temalar için geçerlidir."))
+                Text(L("Sensitivity: how strongly the waves react to the music. With tempo sync on, faster songs make the waves flow faster; when no beat is found they use the default speed. Applies to all themes.",
+                       "Hassasiyet: dalgaların müziğe ne kadar güçlü tepki vereceği. Tempo eşitleme açıkken hızlı şarkılarda dalgalar daha hızlı akar; ritim bulunamazsa varsayılan hız kullanılır. Tüm temalar için geçerlidir."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -382,11 +401,32 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 enum AppInfo {
     static let creator = "Tuna Büyükpınar"
     static var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.2"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0"
     }
 }
 
 // MARK: - Klavye kısayolları
+
+/// "Dalgalar tempoyu izlesin" + canlı BPM
+private struct TempoSyncRow: View {
+    @ObservedObject var settings: AppSettings
+    @ObservedObject private var info = TempoInfo.shared
+
+    var body: some View {
+        Toggle(isOn: $settings.tempoSync) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L("Waves follow the song's tempo (BPM)", "Dalgalar şarkının temposunu (BPM) izlesin"))
+                if settings.tempoSync {
+                    Text(info.bpm.map { L("Now: \($0) BPM", "Şu an: \($0) BPM") }
+                         ?? L("No beat detected — default speed", "Ritim algılanmadı — varsayılan hız"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            }
+        }
+    }
+}
 
 private struct ShortcutsSection: View {
     @ObservedObject var settings: AppSettings

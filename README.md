@@ -10,6 +10,7 @@ Built natively for Apple Silicon with SwiftUI, Core Audio and Accelerate — no 
 ## Features
 
 - **Four bands, four waves** — Bass, Vocals, Treble and Rhythm are analyzed separately (FFT via vDSP) and each drives its own wave. Waves flow to the right and speed up with the music.
+- **Waves move to the beat** — WaveCard measures each song's tempo (BPM) from the audio itself, so fast songs flow fast and slow songs drift slowly. Without a clear beat it uses the default speed. Turn it off in **Settings › Sound** to set your own speed.
 - **Colors from the artwork** — the palette is extracted from the current cover (k-means) and updates with every song. Songs without artwork get their own stable palette.
 - **Two layouts, seven built-in themes** — the WaveCard layout and a One UI–inspired media player layout; Neon, Minimal (glass), Sunset, Ocean and Retro presets.
 - **Theme Studio** — design your own themes with a live preview: wave style (line / filled / both), colors that follow the artwork or fixed colors, color harmonies (analogous, complementary, triadic, monochrome), backgrounds (fluid mesh, artwork, blurred, glass, solid, gradient), card size, corners, thumb and glow, fonts and buttons. Undo/redo, hold-to-compare, “Surprise me”, and share themes as a code or `.wavetheme` file.

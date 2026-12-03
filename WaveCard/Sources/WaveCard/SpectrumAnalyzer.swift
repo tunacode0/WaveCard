@@ -19,7 +19,9 @@ final class SpectrumAnalyzer {
     private let n = SpectrumAnalyzer.fftSize
     private let log2n = vDSP_Length(11)
 
-    var sampleRate: Double = 48_000
+    var sampleRate: Double = 48_000 { didSet { onset.sampleRate = sampleRate } }
+    /// Tempo (BPM) için vuruş başlangıcı zarfı (IO thread'de beslenir)
+    let onset = OnsetEnvelope()
 
     // Halka tampon (IO thread yazar, render thread okur). Ham bellek: ses iş parçacığında
     // dizi kopyalama/ayırma yok; kilit çok kısa tutulur (unfair lock).
@@ -105,6 +107,7 @@ final class SpectrumAnalyzer {
         guard wrote else { return }
         var scale = 1 / Float(totalChannels)
         vDSP_vsmul(scratch, 1, &scale, scratch, 1, vDSP_Length(count))
+        onset.feed(scratch, count: count)
 
         lock.lock()
         let head = min(count, n - writeIndex)

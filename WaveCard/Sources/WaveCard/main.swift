@@ -114,6 +114,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] enabled, map, recording in
                 DispatchQueue.main.async { self?.registerShortcuts(enabled: enabled && !recording, map: map) }
             }
+        // Şarkı değişince eski tempo unutulsun (yeni şarkının BPM'i birkaç saniyede ölçülür)
+        tempoObserver = nowPlaying.$titleChangedAt.dropFirst()
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.engine.tempo.reset() } }
         // Şarkı değişince kartı birkaç saniye göster
         peekObserver = nowPlaying.$titleChangedAt.dropFirst()
             .debounce(for: .milliseconds(450), scheduler: DispatchQueue.main)
@@ -133,6 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
     private var loginPrompt: LoginPromptController?
+    private var tempoObserver: AnyCancellable?
 
     func applicationWillTerminate(_ notification: Notification) {
         settings.flush()

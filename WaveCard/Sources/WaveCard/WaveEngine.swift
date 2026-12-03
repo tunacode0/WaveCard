@@ -29,6 +29,11 @@ final class WaveEngine {
         Wave(name: "Ritim", spatialFreq: 1.60, baseSpeed: 0.6, speedGain: 9.0,  lineWidth: 2.2, attack: 0.01, release: 0.22),
     ]
 
+    /// Şarkının temposu (sesten ölçülür); dalga hızı BPM'e göre ayarlanır
+    let tempo: TempoEstimator
+    /// Uygulanan hız çarpanı (BPM ya da elle); ani sıçramasın diye yumuşatılır
+    private var tempoMul = 1.0
+
     /// Tema Stüdyosu açıkken: ses yoksa sahte bir ritimle dalgaları canlı tut
     var demoMode = false
     /// Son karede demo sinyali mi kullanıldı (Stüdyo alt yazısı için)
@@ -40,6 +45,7 @@ final class WaveEngine {
     init(analyzer: SpectrumAnalyzer, settings: AppSettings) {
         self.analyzer = analyzer
         self.settings = settings
+        self.tempo = TempoEstimator(envelope: analyzer.onset)
         for i in waves.indices { waves[i].phase = Double(i) * 1.3 }
     }
 
@@ -110,7 +116,17 @@ final class WaveEngine {
         usingDemo = b.silent && demoMode
         if usingDemo { b = Self.demoLevels(now) }
         let gain = settings.sensitivity
-        let speedMul = settings.theme.flowSpeed
+        // Hız: tempo eşitleme açıksa BPM / 120 (120 BPM = varsayılan hız), BPM yoksa varsayılan;
+        // kapalıysa kullanıcının seçtiği hız
+        tempo.update(now: now)
+        let target: Double
+        if settings.tempoSync {
+            if !usingDemo, let bpm = tempo.bpm { target = min(1.7, max(0.55, bpm / 120)) } else { target = 1 }
+        } else {
+            target = settings.waveSpeed
+        }
+        tempoMul += (target - tempoMul) * (1 - exp(-dt / 1.0))
+        let speedMul = settings.theme.flowSpeed * tempoMul
         let targets = [b.bass, b.vocal, b.treble, b.rhythm].map { min(1, Double($0) * gain) }
 
         for i in waves.indices {
