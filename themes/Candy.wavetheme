@@ -1,0 +1,93 @@
+{
+  "background" : "gradient",
+  "backgroundBlur" : 0,
+  "backgroundColor1" : [
+    0.28,
+    0.07,
+    0.24
+  ],
+  "backgroundColor2" : [
+    0.08,
+    0.03,
+    0.12
+  ],
+  "backgroundDim" : 0,
+  "borderOpacity" : 0,
+  "buttonShape" : "circle",
+  "cardScale" : "small",
+  "cornerRadius" : 50,
+  "flowDirection" : "right",
+  "flowSpeed" : 1,
+  "fontStyle" : "rounded",
+  "ghostWaves" : false,
+  "glow" : 1.1,
+  "grain" : 0.3,
+  "id" : "candy",
+  "layout" : "oneUI",
+  "lineWidth" : 1,
+  "name" : "Candy",
+  "shadow" : 0.5,
+  "showAdd" : true,
+  "showAppLogo" : true,
+  "showArtist" : true,
+  "showLegend" : false,
+  "showOutput" : true,
+  "showShuffle" : true,
+  "thumbColor" : {
+    "custom" : {
+      "_0" : [
+        1,
+        0.6,
+        0.8
+      ]
+    }
+  },
+  "thumbRing" : 1,
+  "thumbSize" : 1,
+  "visibleWaves" : [
+    true,
+    true,
+    true,
+    true
+  ],
+  "waveColors" : [
+    {
+      "custom" : {
+        "_0" : [
+          1,
+          0.6,
+          0.8
+        ]
+      }
+    },
+    {
+      "custom" : {
+        "_0" : [
+          0.55,
+          1,
+          0.85
+        ]
+      }
+    },
+    {
+      "custom" : {
+        "_0" : [
+          1,
+          0.92,
+          0.55
+        ]
+      }
+    },
+    {
+      "custom" : {
+        "_0" : [
+          0.8,
+          0.65,
+          1
+        ]
+      }
+    }
+  ],
+  "waveHeight" : 1,
+  "waveStyle" : "filled"
+}

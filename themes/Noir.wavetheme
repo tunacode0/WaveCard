@@ -1,0 +1,93 @@
+{
+  "background" : "solid",
+  "backgroundBlur" : 18,
+  "backgroundColor1" : [
+    0.03,
+    0.03,
+    0.035
+  ],
+  "backgroundColor2" : [
+    0.02,
+    0.02,
+    0.05
+  ],
+  "backgroundDim" : 0,
+  "borderOpacity" : 0.12,
+  "buttonShape" : "plain",
+  "cardScale" : "small",
+  "cornerRadius" : 20,
+  "flowDirection" : "right",
+  "flowSpeed" : 1,
+  "fontStyle" : "serif",
+  "ghostWaves" : true,
+  "glow" : 0.2,
+  "grain" : 0.45,
+  "id" : "noir",
+  "layout" : "wave",
+  "lineWidth" : 0.8,
+  "name" : "Noir",
+  "shadow" : 0.55,
+  "showAdd" : false,
+  "showAppLogo" : false,
+  "showArtist" : true,
+  "showLegend" : false,
+  "showOutput" : false,
+  "showShuffle" : false,
+  "thumbColor" : {
+    "custom" : {
+      "_0" : [
+        1,
+        1,
+        1
+      ]
+    }
+  },
+  "thumbRing" : 0,
+  "thumbSize" : 0.85,
+  "visibleWaves" : [
+    true,
+    true,
+    true,
+    true
+  ],
+  "waveColors" : [
+    {
+      "custom" : {
+        "_0" : [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "custom" : {
+        "_0" : [
+          0.75,
+          0.75,
+          0.78
+        ]
+      }
+    },
+    {
+      "custom" : {
+        "_0" : [
+          0.5,
+          0.5,
+          0.55
+        ]
+      }
+    },
+    {
+      "custom" : {
+        "_0" : [
+          0.36,
+          0.36,
+          0.4
+        ]
+      }
+    }
+  ],
+  "waveHeight" : 1,
+  "waveStyle" : "line"
+}

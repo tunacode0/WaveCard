@@ -22,6 +22,25 @@ Built natively for Apple Silicon with SwiftUI, Core Audio and Accelerate — no 
 
 ![Built-in themes](docs/images/themes.png)
 
+## More themes
+
+Eight extra themes made with the Theme Studio. Each one is a ready-to-import file in [`themes/`](themes).
+
+![Creative themes made with the Theme Studio](docs/images/creative-themes.png)
+
+| Theme | Idea |
+|---|---|
+| **Vaporwave** | Pink-to-violet gradient, neon cyan and pink waves (line + filled), rounded type, film grain |
+| **Noir** | Black and white, serif type, thin grey lines and a ringless thumb — a movie-poster feel |
+| **Aurora** | One UI layout, northern-lights greens and violet as filled waves flowing to the left |
+| **Lava** | Deep red to black, thick glowing orange-red waves that flow fast |
+| **Blueprint** | Technical drawing: navy paper, hairline white strokes, monospaced type, sharp corners |
+| **Candy** | One UI layout with pastel candy colors and rounded type |
+| **Forest** | Forest greens, serif type, waves that sway in place instead of flowing |
+| **Prism** | Colors are a *triadic harmony* generated from each song's artwork — a new palette for every track |
+
+**Use one:** download a `.wavetheme` file, then in **Theme Studio** click the import button (⤓) › **Import from File…**. Themes can also be shared as a short code via **Share › Copy Theme Code**.
+
 ## Supported sources
 
 | Source | Title & artwork | Time & seeking | Controls |

@@ -1,0 +1,73 @@
+{
+  "background" : "mesh",
+  "backgroundBlur" : 18,
+  "backgroundColor1" : [
+    0.1,
+    0.08,
+    0.16
+  ],
+  "backgroundColor2" : [
+    0.02,
+    0.02,
+    0.05
+  ],
+  "backgroundDim" : 0.28,
+  "borderOpacity" : 0.1,
+  "buttonShape" : "plain",
+  "cardScale" : "small",
+  "cornerRadius" : 34,
+  "flowDirection" : "right",
+  "flowSpeed" : 1,
+  "fontStyle" : "standard",
+  "ghostWaves" : true,
+  "glow" : 1.2,
+  "grain" : 0.5,
+  "id" : "prism",
+  "layout" : "wave",
+  "lineWidth" : 1,
+  "name" : "Prism",
+  "shadow" : 0.55,
+  "showAdd" : false,
+  "showAppLogo" : true,
+  "showArtist" : true,
+  "showLegend" : false,
+  "showOutput" : false,
+  "showShuffle" : false,
+  "thumbColor" : {
+    "albumHarmony" : {
+      "_0" : "triadic"
+    }
+  },
+  "thumbRing" : 1,
+  "thumbSize" : 1,
+  "visibleWaves" : [
+    true,
+    true,
+    true,
+    true
+  ],
+  "waveColors" : [
+    {
+      "albumHarmony" : {
+        "_0" : "triadic"
+      }
+    },
+    {
+      "albumHarmony" : {
+        "_0" : "triadic"
+      }
+    },
+    {
+      "albumHarmony" : {
+        "_0" : "triadic"
+      }
+    },
+    {
+      "albumHarmony" : {
+        "_0" : "triadic"
+      }
+    }
+  ],
+  "waveHeight" : 1,
+  "waveStyle" : "both"
+}

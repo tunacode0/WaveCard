@@ -1,0 +1,93 @@
+{
+  "background" : "solid",
+  "backgroundBlur" : 18,
+  "backgroundColor1" : [
+    0.05,
+    0.14,
+    0.3
+  ],
+  "backgroundColor2" : [
+    0.02,
+    0.02,
+    0.05
+  ],
+  "backgroundDim" : 0,
+  "borderOpacity" : 0.35,
+  "buttonShape" : "plain",
+  "cardScale" : "small",
+  "cornerRadius" : 6,
+  "flowDirection" : "right",
+  "flowSpeed" : 1,
+  "fontStyle" : "mono",
+  "ghostWaves" : true,
+  "glow" : 0,
+  "grain" : 0,
+  "id" : "blueprint",
+  "layout" : "wave",
+  "lineWidth" : 0.6,
+  "name" : "Blueprint",
+  "shadow" : 0.55,
+  "showAdd" : false,
+  "showAppLogo" : false,
+  "showArtist" : true,
+  "showLegend" : false,
+  "showOutput" : false,
+  "showShuffle" : false,
+  "thumbColor" : {
+    "custom" : {
+      "_0" : [
+        0.05,
+        0.14,
+        0.3
+      ]
+    }
+  },
+  "thumbRing" : 1.5,
+  "thumbSize" : 0.9,
+  "visibleWaves" : [
+    true,
+    true,
+    true,
+    true
+  ],
+  "waveColors" : [
+    {
+      "custom" : {
+        "_0" : [
+          0.95,
+          0.97,
+          1
+        ]
+      }
+    },
+    {
+      "custom" : {
+        "_0" : [
+          0.6,
+          0.8,
+          1
+        ]
+      }
+    },
+    {
+      "custom" : {
+        "_0" : [
+          0.45,
+          0.65,
+          0.95
+        ]
+      }
+    },
+    {
+      "custom" : {
+        "_0" : [
+          0.8,
+          0.9,
+          1
+        ]
+      }
+    }
+  ],
+  "waveHeight" : 1,
+  "waveStyle" : "line"
+}

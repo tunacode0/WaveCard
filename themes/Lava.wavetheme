@@ -1,0 +1,93 @@
+{
+  "background" : "gradient",
+  "backgroundBlur" : 18,
+  "backgroundColor1" : [
+    0.45,
+    0.06,
+    0.02
+  ],
+  "backgroundColor2" : [
+    0.04,
+    0.01,
+    0.01
+  ],
+  "backgroundDim" : 0,
+  "borderOpacity" : 0.1,
+  "buttonShape" : "plain",
+  "cardScale" : "small",
+  "cornerRadius" : 26,
+  "flowDirection" : "right",
+  "flowSpeed" : 1.4,
+  "fontStyle" : "standard",
+  "ghostWaves" : true,
+  "glow" : 1.6,
+  "grain" : 0.5,
+  "id" : "lava",
+  "layout" : "wave",
+  "lineWidth" : 1.4,
+  "name" : "Lava",
+  "shadow" : 0.55,
+  "showAdd" : false,
+  "showAppLogo" : true,
+  "showArtist" : true,
+  "showLegend" : false,
+  "showOutput" : false,
+  "showShuffle" : false,
+  "thumbColor" : {
+    "custom" : {
+      "_0" : [
+        1,
+        0.55,
+        0.1
+      ]
+    }
+  },
+  "thumbRing" : 1,
+  "thumbSize" : 1,
+  "visibleWaves" : [
+    true,
+    true,
+    true,
+    true
+  ],
+  "waveColors" : [
+    {
+      "custom" : {
+        "_0" : [
+          1,
+          0.5,
+          0.1
+        ]
+      }
+    },
+    {
+      "custom" : {
+        "_0" : [
+          1,
+          0.2,
+          0.15
+        ]
+      }
+    },
+    {
+      "custom" : {
+        "_0" : [
+          1,
+          0.85,
+          0.25
+        ]
+      }
+    },
+    {
+      "custom" : {
+        "_0" : [
+          0.85,
+          0.1,
+          0.3
+        ]
+      }
+    }
+  ],
+  "waveHeight" : 1.2,
+  "waveStyle" : "both"
+}

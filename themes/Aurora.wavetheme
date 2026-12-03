@@ -1,0 +1,93 @@
+{
+  "background" : "gradient",
+  "backgroundBlur" : 0,
+  "backgroundColor1" : [
+    0.02,
+    0.2,
+    0.22
+  ],
+  "backgroundColor2" : [
+    0.04,
+    0.03,
+    0.13
+  ],
+  "backgroundDim" : 0,
+  "borderOpacity" : 0,
+  "buttonShape" : "circle",
+  "cardScale" : "small",
+  "cornerRadius" : 50,
+  "flowDirection" : "left",
+  "flowSpeed" : 0.7,
+  "fontStyle" : "rounded",
+  "ghostWaves" : false,
+  "glow" : 1.2,
+  "grain" : 0.4,
+  "id" : "aurora",
+  "layout" : "oneUI",
+  "lineWidth" : 1,
+  "name" : "Aurora",
+  "shadow" : 0.5,
+  "showAdd" : true,
+  "showAppLogo" : true,
+  "showArtist" : true,
+  "showLegend" : false,
+  "showOutput" : true,
+  "showShuffle" : true,
+  "thumbColor" : {
+    "custom" : {
+      "_0" : [
+        0.2,
+        0.9,
+        0.8
+      ]
+    }
+  },
+  "thumbRing" : 1,
+  "thumbSize" : 1,
+  "visibleWaves" : [
+    true,
+    true,
+    true,
+    true
+  ],
+  "waveColors" : [
+    {
+      "custom" : {
+        "_0" : [
+          0.3,
+          1,
+          0.6
+        ]
+      }
+    },
+    {
+      "custom" : {
+        "_0" : [
+          0.2,
+          0.85,
+          0.9
+        ]
+      }
+    },
+    {
+      "custom" : {
+        "_0" : [
+          0.6,
+          0.4,
+          1
+        ]
+      }
+    },
+    {
+      "custom" : {
+        "_0" : [
+          0.75,
+          1,
+          0.4
+        ]
+      }
+    }
+  ],
+  "waveHeight" : 1,
+  "waveStyle" : "filled"
+}
