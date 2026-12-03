@@ -2,20 +2,40 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleDevelopmentRegion</key><string>en</string>
-    <key>CFBundleLocalizations</key><array><string>en</string><string>tr</string></array>
-    <key>CFBundleName</key><string>WaveCard</string>
-    <key>CFBundleDisplayName</key><string>WaveCard</string>
-    <key>CFBundleIdentifier</key><string>com.local.wavecard</string>
-    <key>CFBundleExecutable</key><string>WaveCard</string>
-    <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.0</string>
-    <key>CFBundleVersion</key><string>1</string>
-    <key>NSHumanReadableCopyright</key><string>© 2026 Tuna Büyükpınar</string>
-    <key>LSMinimumSystemVersion</key><string>14.2</string>
-    <key>LSUIElement</key><true/>
-    <key>NSHighResolutionCapable</key><true/>
-    <key>NSAudioCaptureUsageDescription</key><string>WaveCard analyzes system audio to animate the waves with your music. Nothing is recorded.</string>
-    <key>NSAppleEventsUsageDescription</key><string>WaveCard reads the song title, artwork and playback state from Spotify, Apple Music, VLC and YouTube in your browser, and lets you control playback.</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>WaveCard</string>
+	<key>CFBundleExecutable</key>
+	<string>WaveCard</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.local.wavecard</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>tr</string>
+	</array>
+	<key>CFBundleName</key>
+	<string>WaveCard</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.2</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>WaveCard reads the song title, artwork and playback state from Spotify, Apple Music, VLC and YouTube in your browser, and lets you control playback.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>WaveCard analyzes system audio to animate the waves with your music. Nothing is recorded.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>© 2026 Tuna Büyükpınar</string>
 </dict>
 </plist>
