@@ -122,7 +122,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settings.showCardOnLaunch {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.open() }
         }
+        // İlk açılışta bir kez: "Mac açılınca başlasın mı?"
+        if LoginPromptController.needed {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+                guard let self else { return }
+                let prompt = LoginPromptController(settings: self.settings)
+                self.loginPrompt = prompt
+                prompt.show()
+            }
+        }
     }
+    private var loginPrompt: LoginPromptController?
 
     func applicationWillTerminate(_ notification: Notification) {
         settings.flush()

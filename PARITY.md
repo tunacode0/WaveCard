@@ -17,6 +17,9 @@ Durum: ✅ var · ⏳ planlandı (port bekliyor) · ➖ bu platformda karşılı
 |---|---|---|---|
 | Tema dosyası `.wavetheme` (JSON şeması, hoşgörülü okuma) | ✅ | ⏳ | ⏳ |
 | Dalga motoru (bant seviyeleri, faz, akış yönü, demo ritim) | ✅ | ⏳ | ⏳ |
+| Sürüm numarası ortak (MAJOR.MINOR.PATCH; büyük → 1.1.0, küçük → 1.0.x) | ✅ | ⏳ | ⏳ |
+| Tema Stüdyosu demo ritmi varsayılan **kapalı** (1.0.1) | ✅ | ⏳ | ⏳ |
+| İlk açılış sorusu: "Sistem açılınca başlasın mı?" — yalnızca bir kez, 5 sn kilitli, kapatılamaz (1.0.2) | ✅ | ⏳ | ➖ (Android'de karşılığı yok) |
 | Kapaktan palet (k-means), kapaksız şarkı paleti (FNV-1a) | ✅ | ⏳ | ⏳ |
 | Renk uyumu (Analog/Tamamlayıcı/Üçlü/Monokrom, kapağı takip eden) | ✅ | ⏳ | ⏳ |
 | One UI ölçüleri (1820×755 referans) | ✅ | ⏳ | ⏳ |
