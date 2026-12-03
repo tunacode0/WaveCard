@@ -119,6 +119,10 @@ class ProbeIslandService : AccessibilityService() {
     }
 }
 
+/** Basılı tutma süreleri: açmak için kısa, uygulamayı açmak için biraz daha uzun (yanlışlıkla olmasın) */
+private const val OPEN_HOLD_MS = 220L
+private const val APP_HOLD_MS = 320L
+
 /** Sönümlü yay (SwiftUI .spring(response:dampingFraction:) ile aynı eğri) */
 private fun spring(t: Double, response: Double, damping: Double): Double {
     if (t <= 0) return 0.0
@@ -350,9 +354,9 @@ class IslandView(
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (phase == Phase.Hidden) {
-            // Deliğe basılı tutma (420 ms) → aç; kısa dokunuşta bir şey olmaz
+            // Deliğe kısa basılı tutma (OPEN_HOLD_MS) → aç; dokunup çekmek bir şey yapmaz
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> handler.postDelayed(longPressOpen, 420)
+                MotionEvent.ACTION_DOWN -> handler.postDelayed(longPressOpen, OPEN_HOLD_MS)
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { handler.removeCallbacks(longPressOpen); swallowGesture = false }
             }
             return true
@@ -373,7 +377,7 @@ class IslandView(
                 if (hole.contains(sx, sy, 14 * d)) {
                     // Kameraya dokun → kapat · basılı tut → müzik uygulamasını aç
                     holeGesture = true
-                    handler.postDelayed(longPressApp, 420)
+                    handler.postDelayed(longPressApp, APP_HOLD_MS)
                     return true
                 }
                 val h = if (inCard) renderer.hitTest(bx, by) else Hit.None
