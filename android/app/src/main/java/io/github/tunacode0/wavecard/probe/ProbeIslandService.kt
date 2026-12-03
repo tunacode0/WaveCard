@@ -334,6 +334,9 @@ class IslandView(
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) spectrum.start()
         phase = Phase.Opening; phaseStart = t
         previewUntil = 0.0
+        // Bu katmana dokunmak sistemin "kullanıcı etkin" sayacını sıfırlamıyor (özellikle kilit ekranında):
+        // kart açıkken ekran açık kalsın; kart 12 sn dokunulmazsa kapanır, sonra normal süre işler
+        keepScreenOn = true
         waitingForWindow = true; waitSince = t
         onOpenChange(true)
         Choreographer.getInstance().postFrameCallback(frame)
@@ -350,6 +353,7 @@ class IslandView(
     }
 
     private fun finishClose() {
+        keepScreenOn = false
         phase = Phase.Hidden
         spectrum.stop()
         onOpenChange(false)

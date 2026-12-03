@@ -40,6 +40,13 @@ object Updater {
     val available = MutableStateFlow<Release?>(null)
     /** Android'in "Güncelle" onay ekranı: uygulama ekrandaysa oradan açılır (arka plandan açmayı sistem engelleyebilir) */
     val pendingConfirm = MutableStateFlow<Intent?>(null)
+    /** Ana ekran şu an görünür mü (onay penceresini kimin açacağına karar vermek için) */
+    @Volatile var uiVisible = false
+    /** Aynı kurulum için onay penceresi yalnızca BİR kez açılır (iki pencere = Samsung'da "Session destroyed") */
+    @Volatile private var promptedSession = -1
+    /** "Session destroyed" vb. iç hatada bir kez kendiliğinden yeniden dene */
+    @Volatile private var lastRelease: Release? = null
+    @Volatile private var retried = false
 
     private fun log(msg: String) { Log.i(TAG, msg); }
 
@@ -142,6 +149,8 @@ object Updater {
 
     fun downloadAndInstall(c: Context, rel: Release) {
         val app = c.applicationContext
+        if (lastRelease?.version != rel.version) retried = false
+        lastRelease = rel
         io.execute {
             try {
                 status.value = L("Downloading ${rel.version}…", "${rel.version} indiriliyor…")
@@ -225,25 +234,45 @@ object Updater {
     /** Kurulum onay gerektiriyorsa: onay ekranını aç; açılamazsa bildirim göster */
     class InstallResultReceiver : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            val session = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
             when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
                 PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                     @Suppress("DEPRECATION")
                     val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
+                    if (session == promptedSession) { Log.i(TAG, "confirm already shown for $session"); return }
+                    promptedSession = session
                     confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    Log.i(TAG, "pending user action")
                     status.value = L("Tap Update to finish", "Bitirmek için Güncelle'ye dokun")
-                    // Uygulama ekrandaysa onay oradan açılır; her ihtimale karşı bildirim de gösterilir
-                    pendingConfirm.value = confirm
-                    Progress.confirm(context, confirm)
-                    try { context.startActivity(confirm) } catch (_: Throwable) {}
+                    // TEK yol: uygulama ekrandaysa oradan; değilse doğrudan; o da olmazsa bildirim
+                    when {
+                        uiVisible -> { Log.i(TAG, "confirm via app ($session)"); pendingConfirm.value = confirm }
+                        else -> try {
+                            Log.i(TAG, "confirm via receiver ($session)")
+                            context.startActivity(confirm)
+                        } catch (_: Throwable) {
+                            Log.i(TAG, "confirm via notification ($session)")
+                            Progress.confirm(context, confirm)
+                        }
+                    }
                 }
                 PackageInstaller.STATUS_SUCCESS -> { Log.i(TAG, "installed"); status.value = L("Updated", "Güncellendi") }
-                PackageInstaller.STATUS_FAILURE_ABORTED -> { Progress.cancel(context); status.value = L("Update cancelled", "Güncelleme iptal edildi") }
+                PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                    Log.i(TAG, "aborted by user ($session)")
+                    Progress.cancel(context); status.value = L("Update cancelled", "Güncelleme iptal edildi")
+                }
                 else -> {
                     val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "?"
-                    Log.w(TAG, "install failed: $msg")
-                    status.value = L("Update failed: ", "Güncelleme başarısız: ") + msg
-                    Progress.failed(context, msg)
+                    Log.w(TAG, "install failed ($session): $msg")
+                    val rel = lastRelease
+                    if (!retried && rel != null) {
+                        // Ör. Samsung'da "INSTALL_FAILED_INTERNAL_ERROR: Session destroyed": bir kez daha dene
+                        retried = true
+                        status.value = L("Retrying…", "Yeniden deneniyor…")
+                        Handler(Looper.getMainLooper()).postDelayed({ downloadAndInstall(context, rel) }, 1500)
+                    } else {
+                        status.value = L("Update failed: ", "Güncelleme başarısız: ") + msg
+                        Progress.failed(context, msg)
+                    }
                 }
             }
         }

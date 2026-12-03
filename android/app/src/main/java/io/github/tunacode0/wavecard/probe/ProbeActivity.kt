@@ -86,6 +86,9 @@ class ProbeActivity : ComponentActivity() {
         if (intent?.getBooleanExtra("render_preview", false) == true) window.decorView.post { PreviewDump.run(this) }
     }
 
+    override fun onResume() { super.onResume(); io.github.tunacode0.wavecard.core.Updater.uiVisible = true }
+    override fun onPause() { super.onPause(); io.github.tunacode0.wavecard.core.Updater.uiVisible = false }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleIncoming(intent)
@@ -94,6 +97,8 @@ class ProbeActivity : ComponentActivity() {
     /** Dosya yöneticisi/Telegram vb. "Birlikte aç" ya da "Paylaş" ile gelen tema */
     private fun handleIncoming(i: Intent?) {
         i ?: return
+        // Geliştirme (adb): güncellemeyi denetle
+        if (i.getBooleanExtra("check_update", false)) { io.github.tunacode0.wavecard.core.Updater.check(this, userInitiated = true); return }
         // README ekran görüntüsü modu (adb)
         if (i.getBooleanExtra("demo_off", false)) {
             ProbeState.closeIsland?.invoke(); ProbeState.demo = null; io.github.tunacode0.wavecard.core.Lang.forceEnglish = false; return

@@ -165,6 +165,14 @@ class LockPillView(
 
     private fun now() = SystemClock.uptimeMillis() / 1000.0
 
+    /** Hapa dokunmak kilit ekranının kapanma sayacını sıfırlamıyor: son dokunuştan sonra 10 sn ekran açık kalsın */
+    private val releaseScreen = Runnable { keepScreenOn = false }
+    private fun touched() {
+        keepScreenOn = true
+        handler.removeCallbacks(releaseScreen)
+        handler.postDelayed(releaseScreen, 10_000)
+    }
+
     private val frame = object : Choreographer.FrameCallback {
         override fun doFrame(n: Long) {
             val t = now()
@@ -318,6 +326,7 @@ class LockPillView(
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val onArt = (e.x - artCx) * (e.x - artCx) + (e.y - pillH / 2f) * (e.y - pillH / 2f) <= (artSize / 2 + 6 * d).let { it * it }
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) touched()
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (onArt) { artHold = true; handler.postDelayed(longPressArt, 300) }

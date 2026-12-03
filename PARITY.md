@@ -25,6 +25,7 @@ Durum: ✅ var · ⏳ planlandı (port bekliyor) · ➖ bu platformda karşılı
 | Otomatik güncelleme (1.2.0): GitHub Releases'ten 6 saatte bir denetle, indir, doğrula (paket/sürüm/imza), kur. Mac: "v…" + .dmg, kart kapalıyken değiştir + yeniden başlat · Android: "android-v…" + .apk, PackageInstaller (imza sertifikası eşleşmeli) | ✅ | ⏳ | ✅ |
 | Ada: açmak için basılı tutma 220 ms, açıkken müzik uygulamasını açmak için 320 ms (Android 1.2.0-beta2) | ➖ | ➖ | ✅ |
 | Kilit ekranı müzik hapı (Android 1.3.0-beta1): altta kapak dairesi + kayan başlık + ⏮ ⏯ ⏭, temaya uyar (arka plan, dalga stili/renkleri hapın alt kenarında, yazı tipi), kapağa basılı tut → hap kendi penceresinde WaveCard kartına büyür, kapanınca hapa döner | ➖ | ➖ | ✅ |
+| Android 1.3.0-beta2: kilit ekranında kart açıkken / hapa dokunduktan sonra 10 sn ekran açık kalır; güncellemede onay penceresi kurulum başına tek kez (Samsung "Session destroyed" düzeltmesi) + bir kez otomatik yeniden deneme | ➖ | ➖ | ✅ |
 | İlk açılış sorusu: "Sistem açılınca başlasın mı?" — yalnızca bir kez, 5 sn kilitli, kapatılamaz (1.0.2) | ✅ | ⏳ | ➖ (Android'de karşılığı yok) |
 | Kapaktan palet (k-means), kapaksız şarkı paleti (FNV-1a) | ✅ | ⏳ | ⏳ |
 | Renk uyumu (Analog/Tamamlayıcı/Üçlü/Monokrom, kapağı takip eden) | ✅ | ⏳ | ⏳ |
