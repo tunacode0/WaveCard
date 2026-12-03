@@ -109,7 +109,18 @@ class ProbeActivity : ComponentActivity() {
         if (i.getBooleanExtra("check_update", false)) { io.github.tunacode0.wavecard.core.Updater.check(this, userInitiated = true); return }
         // README ekran görüntüsü modu (adb)
         if (i.getBooleanExtra("demo_off", false)) {
-            ProbeState.closeIsland?.invoke(); ProbeState.demo = null; io.github.tunacode0.wavecard.core.Lang.forceEnglish = false; return
+            ProbeState.closeIsland?.invoke(); ProbeState.demo = null; io.github.tunacode0.wavecard.core.Lang.forceEnglish = false
+            ProbeState.forcePill = false; ProbeState.demoTheme = null; ProbeState.lockPillUpdate?.invoke(); return
+        }
+        if (i.getBooleanExtra("demo_pill_open", false)) { ProbeState.pillOpen?.invoke(); return }
+        if (i.hasExtra("demo_pill")) {
+            // Kilit ekranı hapı (kilitsizken de) — demo şarkı + tema ile
+            io.github.tunacode0.wavecard.core.Lang.forceEnglish = true
+            ProbeState.demoTheme = i.getStringExtra("demo_pill")
+            ProbeState.demo = DemoShots.track(i.getIntExtra("demo_track", 0))
+            ProbeState.forcePill = false; ProbeState.lockPillUpdate?.invoke()      // varsa eski hapı kaldır (tema yenilensin)
+            window.decorView.postDelayed({ ProbeState.forcePill = true; ProbeState.lockPillUpdate?.invoke() }, 300)
+            return
         }
         i.getStringExtra("demo_theme")?.let { theme ->
             io.github.tunacode0.wavecard.core.Lang.forceEnglish = i.getBooleanExtra("demo_english", true)

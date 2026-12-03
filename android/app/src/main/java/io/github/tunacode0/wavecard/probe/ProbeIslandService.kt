@@ -98,6 +98,8 @@ class ProbeIslandService : AccessibilityService() {
         FramePacer.deviceSlow = wp.getBoolean("device_slow", false)
         FramePacer.onDetected = { wp.edit().putBoolean("device_slow", true).apply() }
         Thread { runCatching { ThemeSpec.all(applicationContext) } }.start()
+        // Güncellemeden sonra MIUI bildirim dinleyicisini bazen yeniden bağlamıyor: 3 sn sonra kontrol et
+        android.os.Handler(mainLooper).postDelayed({ ProbeMediaListener.rebindIfNeeded(applicationContext) }, 3000)
         // Kartı görünmez bir yüzeye önceden çiz: gölgelendirici derleme + ilk çalıştırma, ilk gerçek açılışta olmasın
         android.os.Handler(mainLooper).postDelayed({ io.github.tunacode0.wavecard.island.Warmup.run(applicationContext) }, 3000)
         io.github.tunacode0.wavecard.core.Updater.schedule(this)
@@ -363,7 +365,7 @@ class IslandView(
     /** Hap modu için yerleşimi önceden hesapla: pencere en baştan doğru yerde eklenebilsin */
     fun prepareFrom(from: RectF, radius: Float, bottom: Int) {
         morphFrom = from; morphFromRadius = radius; anchorBottom = bottom
-        val id = prefs.getString("theme", ThemeSpec.waveCard.id)
+        val id = ProbeState.demoTheme ?: prefs.getString("theme", ThemeSpec.waveCard.id)
         layoutFor(ThemeSpec.all(context).firstOrNull { it.id == id } ?: ThemeSpec.waveCard)
     }
 
@@ -374,7 +376,7 @@ class IslandView(
     }
 
     private fun openInternal() {
-        val id = prefs.getString("theme", ThemeSpec.waveCard.id)
+        val id = ProbeState.demoTheme ?: prefs.getString("theme", ThemeSpec.waveCard.id)
         layoutFor(ThemeSpec.all(context).firstOrNull { it.id == id } ?: ThemeSpec.waveCard)
         haptic(VibrationEffect.EFFECT_HEAVY_CLICK)
         val t = now()

@@ -1,6 +1,7 @@
 package io.github.tunacode0.wavecard.probe
 
 import android.content.ComponentName
+import android.content.Context
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -14,6 +15,37 @@ import android.service.notification.NotificationListenerService
  * saniyede bir okur. Bildirim içeriklerine bakmaz — yalnızca medya oturumu listesi için gerekir.
  */
 class ProbeMediaListener : NotificationListenerService() {
+    companion object {
+        private var lastDirect = 0L
+
+        /**
+         * Dinleyici bağlı olmasa da (ör. MIUI güncellemeden sonra yeniden bağlamıyor) çalan oturumu bul:
+         * getActiveSessions için bileşenin İZİNLİ olması yeter, bağlı olması gerekmez. En fazla saniyede bir.
+         */
+        fun refreshTopDirect(context: Context) {
+            if (ProbeState.listenerConnected.value) return
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - lastDirect < 1000) return
+            lastDirect = now
+            try {
+                val list = context.getSystemService(MediaSessionManager::class.java)
+                    .getActiveSessions(ComponentName(context, ProbeMediaListener::class.java))
+                ProbeState.topController = list.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: list.firstOrNull()
+            } catch (_: SecurityException) {
+                // Bildirim erişimi kapalı
+            }
+        }
+
+        /** İzin açık ama bağlı değilse Android'den yeniden bağlamasını iste */
+        fun rebindIfNeeded(context: Context) {
+            if (ProbeState.listenerConnected.value) return
+            val enabled = androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+            if (!enabled) return
+            ProbeState.log("Bildirim dinleyici bağlı değil: yeniden bağlanması isteniyor")
+            runCatching { requestRebind(ComponentName(context, ProbeMediaListener::class.java)) }
+        }
+    }
+
     private val handler = Handler(Looper.getMainLooper())
     private var manager: MediaSessionManager? = null
 
@@ -45,6 +77,7 @@ class ProbeMediaListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         ProbeState.listenerConnected.value = false
+        runCatching { requestRebind(ComponentName(this, ProbeMediaListener::class.java)) }
         ProbeState.log("Bildirim dinleyici ayrıldı")
         handler.removeCallbacks(tick)
         manager?.removeOnActiveSessionsChangedListener(sessionsChanged)

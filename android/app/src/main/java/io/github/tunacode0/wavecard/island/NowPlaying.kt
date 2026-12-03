@@ -95,6 +95,7 @@ class NowPlaying(private val context: Context) {
             }
             return
         }
+        io.github.tunacode0.wavecard.probe.ProbeMediaListener.refreshTopDirect(context)
         val c = ProbeState.topController
         if (c === controller && now - lastIpc < 0.25) return
         controller = c

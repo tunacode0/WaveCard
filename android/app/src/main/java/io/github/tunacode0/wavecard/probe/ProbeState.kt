@@ -45,6 +45,12 @@ object ProbeState {
     @Volatile var demo: DemoTrack? = null
     @Volatile var openIsland: (() -> Unit)? = null
     @Volatile var closeIsland: (() -> Unit)? = null
+    /** Ekran görüntüsü modu: kilit ekranı hapını kilitsizken de göster / haptan kartı aç */
+    @Volatile var forcePill = false
+    /** Ekran görüntüsü modunda geçici tema (kullanıcının seçili teması değişmesin) */
+    @Volatile var demoTheme: String? = null
+    @Volatile var lockPillUpdate: (() -> Unit)? = null
+    @Volatile var pillOpen: (() -> Unit)? = null
 
     /** En önemli (ilk) medya oturumu: ada bunu kontrol eder */
     @Volatile var topController: MediaController? = null

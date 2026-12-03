@@ -68,6 +68,7 @@ class LockPillController(private val context: Context, private val openIsland: O
     }
 
     fun start() {
+        io.github.tunacode0.wavecard.probe.ProbeState.lockPillUpdate = { handler.post { update() } }
         context.registerReceiver(receiver, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_USER_PRESENT)
         })
@@ -84,9 +85,11 @@ class LockPillController(private val context: Context, private val openIsland: O
         val locked = keyguard.isKeyguardLocked
         val on = power.isInteractive
         val enabled = prefs.getBoolean(PREF, true)
+        io.github.tunacode0.wavecard.probe.ProbeMediaListener.refreshTopDirect(context)
         val hasMedia = io.github.tunacode0.wavecard.probe.ProbeState.topController?.metadata != null ||
             io.github.tunacode0.wavecard.probe.ProbeState.demo != null
-        if (locked && on && enabled && hasMedia) show() else hide()
+        val force = io.github.tunacode0.wavecard.probe.ProbeState.forcePill
+        if ((locked && on && enabled && hasMedia) || (force && hasMedia)) show() else hide()
         handler.removeCallbacks(poll)
         if (locked && on) handler.postDelayed(poll, 1000)
     }
@@ -197,10 +200,13 @@ class LockPillView(
 
     init {
         np.onPalette = { p -> post { engine.setTargetColors(p) } }
+        // Ekran görüntüsü modu: adb ile "kapağa basılı tut"
+        io.github.tunacode0.wavecard.probe.ProbeState.pillOpen = { post { if (isAttachedToWindow && visibility == VISIBLE) longPressArt.run() } }
     }
 
     fun appear(animated: Boolean = true) {
-        val id = context.getSharedPreferences("wavecard", Context.MODE_PRIVATE).getString("theme", io.github.tunacode0.wavecard.core.ThemeSpec.waveCard.id)
+        val id = io.github.tunacode0.wavecard.probe.ProbeState.demoTheme
+            ?: context.getSharedPreferences("wavecard", Context.MODE_PRIVATE).getString("theme", io.github.tunacode0.wavecard.core.ThemeSpec.waveCard.id)
         renderer.spec = io.github.tunacode0.wavecard.core.ThemeSpec.all(context).firstOrNull { it.id == id } ?: io.github.tunacode0.wavecard.core.ThemeSpec.waveCard
         text.typeface = renderer.themeTypeface(bold = true)
         // Karttan geri dönerken animasyonsuz: kart tam hap boyutuna küçüldüğü an hap aynen yerinde
