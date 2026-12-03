@@ -13,8 +13,8 @@ android {
         applicationId = "io.github.tunacode0.wavecard"
         minSdk = 29
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.3.0-beta3"
+        versionCode = 11
+        versionName = "1.3.0-beta4"
         // Yalnızca geliştirme: release derlemesini telefondaki sürümün yanına ayrı paket olarak kurup denemek için
         if (providers.gradleProperty("wavecardSideBySide").isPresent) applicationIdSuffix = ".sidebyside"
     }
@@ -59,4 +59,6 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.core:core-ktx:1.19.1")
+    // Baseline profile'ı kurulumda uygular: kart kodu ilk açılışta yorumlanmak yerine önceden derlenmiş olur
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 }

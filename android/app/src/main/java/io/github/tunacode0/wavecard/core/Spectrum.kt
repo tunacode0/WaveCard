@@ -12,7 +12,9 @@ import kotlin.math.min
  * `available` false olur ve dalgalar demo ritme geçer.
  */
 class Spectrum {
-    private var viz: Visualizer? = null
+    @Volatile private var viz: Visualizer? = null
+    private val starter = java.util.concurrent.Executors.newSingleThreadExecutor()
+    @Volatile private var starting = false
     private var fft = ByteArray(0)
     private var sampleRate = 48_000.0
     private val peakDB = floatArrayOf(-20f, -20f, -20f)
@@ -24,7 +26,17 @@ class Spectrum {
     var available = false
         private set
 
-    fun start(): Boolean {
+    /**
+     * Visualizer(0) oluşturmak ses sunucusuna birkaç sistem çağrısı demek (zayıf telefonda onlarca ms):
+     * kart açılırken ana iş parçacığını bekletmesin diye arka planda başlatılır; hazır olunca analyze() kullanır.
+     */
+    fun startAsync() {
+        if (viz != null || starting) return
+        starting = true
+        starter.execute { try { startNow() } finally { starting = false } }
+    }
+
+    private fun startNow(): Boolean {
         if (viz != null) return true
         return try {
             val v = Visualizer(0)
@@ -42,6 +54,7 @@ class Spectrum {
     }
 
     fun stop() {
+        if (starting) { starter.execute { stop() }; return }
         viz?.let { runCatching { it.enabled = false; it.release() } }
         viz = null
         available = false

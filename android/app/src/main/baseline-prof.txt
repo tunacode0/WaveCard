@@ -1,0 +1,13 @@
+# WaveCard baseline profile: kartın ve adanın kodu kurulumda önceden derlensin (ilk açılış takılmasın)
+HSPLio/github/tunacode0/wavecard/core/**;->**(**)**
+HSPLio/github/tunacode0/wavecard/island/**;->**(**)**
+HSPLio/github/tunacode0/wavecard/probe/IslandView;->**(**)**
+HSPLio/github/tunacode0/wavecard/probe/IslandView$**;->**(**)**
+HSPLio/github/tunacode0/wavecard/probe/ProbeIslandService;->**(**)**
+HSPLio/github/tunacode0/wavecard/probe/ProbeIslandService$**;->**(**)**
+HSPLio/github/tunacode0/wavecard/probe/FramePacer;->**(**)**
+HSPLio/github/tunacode0/wavecard/probe/ProbeIslandServiceKt;->**(**)**
+Lio/github/tunacode0/wavecard/core/**;
+Lio/github/tunacode0/wavecard/island/**;
+Lio/github/tunacode0/wavecard/probe/IslandView;
+Lio/github/tunacode0/wavecard/probe/FramePacer;

@@ -93,6 +93,13 @@ class ProbeIslandService : AccessibilityService() {
             ProbeState.islandInfo.value = "Ada eklenemedi: ${e.message}"
         }
         HoleConfig.prefs(this).registerOnSharedPreferenceChangeListener(prefsListener)
+        // Önceki oturumlardan "yavaş cihaz" kaydı + tema listesini arka planda önceden oku
+        val wp = HoleConfig.prefs(this)
+        FramePacer.deviceSlow = wp.getBoolean("device_slow", false)
+        FramePacer.onDetected = { wp.edit().putBoolean("device_slow", true).apply() }
+        Thread { runCatching { ThemeSpec.all(applicationContext) } }.start()
+        // Kartı görünmez bir yüzeye önceden çiz: gölgelendirici derleme + ilk çalıştırma, ilk gerçek açılışta olmasın
+        android.os.Handler(mainLooper).postDelayed({ io.github.tunacode0.wavecard.island.Warmup.run(applicationContext) }, 3000)
         io.github.tunacode0.wavecard.core.Updater.schedule(this)
         // Kilit ekranı müzik hapı: kapağa basılı tut → ada
         lockPill = io.github.tunacode0.wavecard.island.LockPillController(this) { from, radius, bottom, done ->
@@ -170,7 +177,11 @@ private val SHADOW_STEPS = listOf(14f to 10, 9f to 16, 5f to 24, 2f to 30)
  * iyileşeceği için geri dönülmez (ileri geri zıplamasın); cihaz "yavaş" diye hatırlanır, sonraki açılış baştan yarım hızda.
  */
 class FramePacer {
-    companion object { @Volatile var deviceSlow = false }
+    companion object {
+        @Volatile var deviceSlow = false
+        /** Kalıcı kayıt: uygulama yeniden başlasa da ilk kareden 30 fps (ilk açılışta takılıp sonra toparlamasın) */
+        var onDetected: (() -> Unit)? = null
+    }
     private var last = 0L
     private var avgMs = 16.7
     private var frames = 0
@@ -183,8 +194,9 @@ class FramePacer {
             if (ms < 100) { avgMs += (ms - avgMs) * 0.08; frames++ }
         }
         last = nanos
-        if (!deviceSlow && frames > 40 && avgMs > 20.0) deviceSlow = true
-        if (!deviceSlow || animating) return true
+        if (!deviceSlow && frames > 24 && avgMs > 20.0) { deviceSlow = true; onDetected?.invoke() }
+        // Yavaş cihazda açılış/kapanış yayı da 30 fps: titreyen 40 fps'ten akıcı (yay zamana göre hesaplanır)
+        if (!deviceSlow) return true
         odd = !odd
         return odd
     }
@@ -369,7 +381,7 @@ class IslandView(
         np.refresh(t)
         engine.snapColors(np.palette)
         engine.beginReveal(t)
-        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) spectrum.start()
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) spectrum.startAsync()
         phase = Phase.Opening; phaseStart = t
         previewUntil = 0.0
         // Bu katmana dokunmak sistemin "kullanıcı etkin" sayacını sıfırlamıyor (özellikle kilit ekranında):

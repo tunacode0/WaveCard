@@ -100,7 +100,10 @@ class ProbeActivity : ComponentActivity() {
         // Geliştirme (adb): performans ölçümü bayrakları
         if (i.hasExtra("perf_flags")) {
             io.github.tunacode0.wavecard.core.Perf.mask = i.getIntExtra("perf_flags", 0)
-            if (i.getBooleanExtra("perf_reset_slow", false)) FramePacer.deviceSlow = false
+            if (i.getBooleanExtra("perf_reset_slow", false)) {
+                FramePacer.deviceSlow = false
+                getSharedPreferences("wavecard", MODE_PRIVATE).edit().remove("device_slow").apply()
+            }
         }
         // Geliştirme (adb): güncellemeyi denetle
         if (i.getBooleanExtra("check_update", false)) { io.github.tunacode0.wavecard.core.Updater.check(this, userInitiated = true); return }

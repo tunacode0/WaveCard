@@ -207,7 +207,7 @@ class LockPillView(
         appearAt = if (animated) now() else now() - 5
         np.refresh(appearAt)
         engine.snapColors(np.palette)
-        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) spectrum.start()
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) spectrum.startAsync()
         Choreographer.getInstance().postFrameCallback(frame)
     }
 
