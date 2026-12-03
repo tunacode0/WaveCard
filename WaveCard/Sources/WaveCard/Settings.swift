@@ -401,7 +401,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 enum AppInfo {
     static let creator = "Tuna Büyükpınar"
     static var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.1"
     }
 }
 

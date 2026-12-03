@@ -267,7 +267,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .applicationVersion: AppInfo.version,
             .applicationIcon: Self.aboutIcon(),
             .credits: credits,
-            NSApplication.AboutPanelOptionKey(rawValue: "Copyright"): "© 2026 \(AppInfo.creator)",
+            NSApplication.AboutPanelOptionKey(rawValue: "Copyright"): "© 2026 \(AppInfo.creator) · GPL-3.0",
         ])
     }
 

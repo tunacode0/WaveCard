@@ -36,7 +36,7 @@ WaveCard — Kurulum
    otomasyon izinlerini ver — hiçbir şey kaydedilmez ya da saklanmaz.
 macOS 14.2 veya üstü ve Apple Silicon Mac gerekir.
 
-© 2026 Tuna Büyükpınar · MIT · https://github.com/tunacode0/WaveCard
+© 2026 Tuna Büyükpınar · GPL-3.0 · https://github.com/tunacode0/WaveCard
 EOF
 hdiutil create -volname "WaveCard $VERSION" -srcfolder "$STAGE" -fs HFS+ -format UDZO -imagekey zlib-level=9 -ov "$DMG" >/dev/null
 rm -rf "$STAGE"

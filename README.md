@@ -120,6 +120,12 @@ The “One UI” theme is an original re-creation inspired by Samsung's One UI 9
 
 ## License
 
-[MIT](LICENSE) © 2026 Tuna Büyükpınar
+Copyright © 2026 Tuna Büyükpınar
+
+WaveCard is free software: you can redistribute it and/or modify it under the terms of the [GNU General Public License, version 3](LICENSE) (GPL-3.0-only) as published by the Free Software Foundation. You may use, study, change and share it; if you distribute a modified version, you must release its source code under the same license.
+
+WaveCard is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the [license](LICENSE) for details.
+
+Versions up to and including 1.1.0 were released under the MIT License.
 
 Created by **Tuna Büyükpınar**.
