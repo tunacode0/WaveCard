@@ -51,6 +51,7 @@ class ProbeIslandService : AccessibilityService() {
     private var wm: WindowManager? = null
     private var view: IslandView? = null
     private var params: WindowManager.LayoutParams? = null
+    private var lockPill: io.github.tunacode0.wavecard.island.LockPillController? = null
 
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key in HoleConfig.keys) {
@@ -64,7 +65,7 @@ class ProbeIslandService : AccessibilityService() {
         val w = getSystemService(WindowManager::class.java)
         wm = w
         val hole = HoleConfig.current(this)
-        val v = IslandView(this) { open -> place(open) }
+        val v = IslandView(this, onOpenChange = { open -> place(open) })
         v.setHole(hole, preview = false)
         view = v
         val p = WindowManager.LayoutParams(
@@ -93,7 +94,47 @@ class ProbeIslandService : AccessibilityService() {
         }
         HoleConfig.prefs(this).registerOnSharedPreferenceChangeListener(prefsListener)
         io.github.tunacode0.wavecard.core.Updater.schedule(this)
+        // Kilit ekranı müzik hapı: kapağa basılı tut → ada
+        lockPill = io.github.tunacode0.wavecard.island.LockPillController(this) { from, radius, bottom, done ->
+            openPillCard(from, radius, bottom, done)
+        }.also { it.start() }
         ProbeState.log(ProbeState.islandInfo.value + " · delik merkez (${hole.cx.toInt()}, ${hole.cy.toInt()}) r=${hole.r.toInt()}")
+    }
+
+    /**
+     * Kilit ekranı hapından açılan kart: KENDİ penceresinde, en baştan hapın olduğu yerde eklenir.
+     * (Kamera adasının penceresini taşımak, taşınma bitene kadar ilk kareleri ekranın üstünde gösteriyordu.)
+     */
+    private fun openPillCard(from: RectF, radius: Float, bottom: Int, done: () -> Unit) {
+        val w = wm ?: return done()
+        var card: IslandView? = null
+        val v = IslandView(this, onOpenChange = { open ->
+            if (!open) { card?.let { it.release(); runCatching { w.removeView(it) } }; card = null; done() }
+        }, registerHooks = false)
+        card = v
+        v.setHole(HoleConfig.current(this), preview = false)
+        v.prepareFrom(from, radius, bottom)
+        val r = v.windowRect
+        val p = WindowManager.LayoutParams(
+            r.width(), r.height(),
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = r.left; y = r.top }
+        try {
+            w.addView(v, p)
+            v.windowOrigin(r.left, r.top)
+            ProbeState.log("Hap kartı: hap ${from.toShortString()} → pencere ${r.toShortString()}")
+            v.openFrom(from, radius, bottom, onClosed = {})
+        } catch (e: Throwable) {
+            ProbeState.log("Hap kartı açılamadı: ${e.message}")
+            card = null; done()
+        }
     }
 
     /** Kapalı: pencere = deliğin dokunma alanı. Açık: pencere = kart + yay taşması payı. */
@@ -113,6 +154,7 @@ class ProbeIslandService : AccessibilityService() {
         ProbeState.islandConnected.value = false
         ProbeState.islandInfo.value = "Ada servisi kapalı"
         HoleConfig.prefs(this).unregisterOnSharedPreferenceChangeListener(prefsListener)
+        lockPill?.stop(); lockPill = null
         view?.let { v -> v.release(); try { wm?.removeView(v) } catch (_: Throwable) {} }
         view = null
         return super.onUnbind(intent)
@@ -137,6 +179,8 @@ private fun spring(t: Double, response: Double, damping: Double): Double {
 class IslandView(
     context: Context,
     private val onOpenChange: (Boolean) -> Unit,
+    /** Yalnızca kamera adası: ekran görüntüsü modunun aç/kapat kancalarını üstlenir */
+    registerHooks: Boolean = true,
 ) : View(context) {
     private val d = resources.displayMetrics.density
     private val screenW = resources.displayMetrics.widthPixels
@@ -185,8 +229,10 @@ class IslandView(
     private fun now() = SystemClock.uptimeMillis() / 1000.0
 
     init {
-        ProbeState.openIsland = { post { if (isOpen) close(silent = true); postDelayed({ open() }, 650) } }
-        ProbeState.closeIsland = { post { close(silent = true) } }
+        if (registerHooks) {
+            ProbeState.openIsland = { post { if (isOpen) close(silent = true); postDelayed({ open() }, 650) } }
+            ProbeState.closeIsland = { post { close(silent = true) } }
+        }
     }
 
     private val frame = object : Choreographer.FrameCallback {
@@ -217,10 +263,28 @@ class IslandView(
         }
     }
 
+    /** Kilit ekranı hapından açılırken: şekil hapın kendisinden başlar, kart hapın altına yaslanıp yukarı büyür */
+    /** Pencere yeni yerine taşınana kadar çizme (yoksa ilk kareler eski yerde — ekranın üstünde — görünür) */
+    private var waitingForWindow = false
+    private var waitSince = 0.0
+    private val loc = IntArray(2)
+
+    private var morphFrom: RectF? = null
+    private var morphFromRadius = 0f
+    private var anchorBottom: Int? = null
+    private var onClosedOnce: (() -> Unit)? = null
+
     private fun layoutFor(spec: ThemeSpec) {
         renderer.spec = spec
         val w = min(screenW - (16 * d).toInt(), (400 * d).toInt())
         val h = (w * spec.layout.baseH / spec.layout.baseW).toInt()
+        anchorBottom?.let { bottom ->
+            val left = (screenW - w) / 2
+            cardRect = Rect(left, bottom - h, left + w, bottom)
+            windowRect = Rect(maxOf(0, left - margin), cardRect.top - margin, minOf(screenW, left + w + margin), bottom + margin)
+            renderer.avoid = null   // kamera yok: üst satır normal yerinde
+            return
+        }
         val left = when {
             hole.cx < screenW / 3f -> (8 * d).toInt()
             hole.cx > screenW * 2 / 3f -> screenW - (8 * d).toInt() - w
@@ -238,8 +302,28 @@ class IslandView(
         )
     }
 
+    /** Kilit ekranı hapından aç: [from] hapın ekrandaki yeri, kart hapın altına ([bottom]) yaslanır */
+    fun openFrom(from: RectF, radius: Float, bottom: Int, onClosed: () -> Unit) {
+        if (isOpen) return
+        prepareFrom(from, radius, bottom)
+        onClosedOnce = onClosed
+        openInternal()
+    }
+
+    /** Hap modu için yerleşimi önceden hesapla: pencere en baştan doğru yerde eklenebilsin */
+    fun prepareFrom(from: RectF, radius: Float, bottom: Int) {
+        morphFrom = from; morphFromRadius = radius; anchorBottom = bottom
+        val id = prefs.getString("theme", ThemeSpec.waveCard.id)
+        layoutFor(ThemeSpec.all(context).firstOrNull { it.id == id } ?: ThemeSpec.waveCard)
+    }
+
     fun open() {
         if (isOpen) return
+        morphFrom = null; anchorBottom = null; onClosedOnce = null
+        openInternal()
+    }
+
+    private fun openInternal() {
         val id = prefs.getString("theme", ThemeSpec.waveCard.id)
         layoutFor(ThemeSpec.all(context).firstOrNull { it.id == id } ?: ThemeSpec.waveCard)
         haptic(VibrationEffect.EFFECT_HEAVY_CLICK)
@@ -250,6 +334,7 @@ class IslandView(
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) spectrum.start()
         phase = Phase.Opening; phaseStart = t
         previewUntil = 0.0
+        waitingForWindow = true; waitSince = t
         onOpenChange(true)
         Choreographer.getInstance().postFrameCallback(frame)
         scheduleAutoClose()
@@ -268,6 +353,7 @@ class IslandView(
         phase = Phase.Hidden
         spectrum.stop()
         onOpenChange(false)
+        onClosedOnce?.invoke(); onClosedOnce = null
         invalidate()
     }
 
@@ -299,7 +385,14 @@ class IslandView(
             }
             return
         }
-        val t = now()
+        var t = now()
+        if (waitingForWindow) {
+            getLocationOnScreen(loc)
+            val placed = kotlin.math.abs(loc[0] - winX) <= 2 && kotlin.math.abs(loc[1] - winY) <= 2 && width == windowRect.width()
+            if (!placed && t - waitSince < 0.25) { phaseStart = t; return }
+            waitingForWindow = false
+            phaseStart = t; t = now()
+        }
         val el = t - phaseStart
         val pw: Double; val ph: Double
         when (phase) {
@@ -323,23 +416,27 @@ class IslandView(
             for (i in 0..2) appear[i] = spring(el - delays[i], 0.5, 0.85).toFloat()
         }
 
-        // Şekil: delikteki küçük daireden karta (ekran → pencere koordinatı)
+        // Şekil: delikteki küçük daireden (ya da kilit ekranı hapından) karta (ekran → pencere koordinatı)
         val hr = hole.r
+        val from = morphFrom ?: RectF(hole.cx - hr, hole.cy - hr, hole.cx + hr, hole.cy + hr)
+        val fromR = if (morphFrom != null) morphFromRadius else hr
         fun lerp(a: Float, b: Float, k: Double) = (a + (b - a) * k).toFloat()
-        val l = lerp(hole.cx - hr, cardRect.left.toFloat(), pw) - winX
-        val r = lerp(hole.cx + hr, cardRect.right.toFloat(), pw) - winX
-        val tp = lerp(hole.cy - hr, cardRect.top.toFloat(), ph) - winY
-        val b = lerp(hole.cy + hr, cardRect.bottom.toFloat(), ph) - winY
+        val l = lerp(from.left, cardRect.left.toFloat(), pw) - winX
+        val r = lerp(from.right, cardRect.right.toFloat(), pw) - winX
+        val tp = lerp(from.top, cardRect.top.toFloat(), ph) - winY
+        val b = lerp(from.bottom, cardRect.bottom.toFloat(), ph) - winY
         if (r - l < 2 || b - tp < 2) return
         val f = cardRect.width() / renderer.baseW
-        val radius = lerp(hr, (renderer.spec.cornerRadius * f).toFloat(), min(pw, ph))
+        val radius = lerp(fromR, (renderer.spec.cornerRadius * f).toFloat(), min(pw, ph))
         shapeRect.set(l, tp, r, b)
 
         black.setShadowLayer(18 * d * min(pw, ph).toFloat(), 0f, 6 * d, Color.argb((renderer.spec.shadow * 110).toInt(), 0, 0, 0))
         c.drawRoundRect(shapeRect, radius, radius, black)
         black.clearShadowLayer()
 
-        val body = ((min(pw, ph) - 0.25) / 0.5).coerceIn(0.0, 1.0)
+        // Kamera adası: siyah delikten çıkar → arka plan sonradan belirir. Kilit hapı zaten temalı:
+        // arka plan baştan sona görünür (kapanırken siyaha dönmesin, hapa kesintisiz dönüşsün)
+        val body = if (morphFrom != null) 1.0 else ((min(pw, ph) - 0.25) / 0.5).coerceIn(0.0, 1.0)
         if (body > 0) {
             clip.reset(); clip.addRoundRect(shapeRect, radius, radius, Path.Direction.CW)
             c.save(); c.clipPath(clip)

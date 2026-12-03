@@ -24,6 +24,7 @@ Durum: ✅ var · ⏳ planlandı (port bekliyor) · ➖ bu platformda karşılı
 | Android ilk beta (1.1.0-beta1): Ada (kamera deliği), Mac kart düzenleri birebir, 15 tema, .wavetheme içe/dışa aktarma, kamera konumu ayarı | ➖ | ➖ | ✅ |
 | Otomatik güncelleme (1.2.0): GitHub Releases'ten 6 saatte bir denetle, indir, doğrula (paket/sürüm/imza), kur. Mac: "v…" + .dmg, kart kapalıyken değiştir + yeniden başlat · Android: "android-v…" + .apk, PackageInstaller (imza sertifikası eşleşmeli) | ✅ | ⏳ | ✅ |
 | Ada: açmak için basılı tutma 220 ms, açıkken müzik uygulamasını açmak için 320 ms (Android 1.2.0-beta2) | ➖ | ➖ | ✅ |
+| Kilit ekranı müzik hapı (Android 1.3.0-beta1): altta kapak dairesi + kayan başlık + ⏮ ⏯ ⏭, temaya uyar (arka plan, dalga stili/renkleri hapın alt kenarında, yazı tipi), kapağa basılı tut → hap kendi penceresinde WaveCard kartına büyür, kapanınca hapa döner | ➖ | ➖ | ✅ |
 | İlk açılış sorusu: "Sistem açılınca başlasın mı?" — yalnızca bir kez, 5 sn kilitli, kapatılamaz (1.0.2) | ✅ | ⏳ | ➖ (Android'de karşılığı yok) |
 | Kapaktan palet (k-means), kapaksız şarkı paleti (FNV-1a) | ✅ | ⏳ | ⏳ |
 | Renk uyumu (Analog/Tamamlayıcı/Üçlü/Monokrom, kapağı takip eden) | ✅ | ⏳ | ⏳ |

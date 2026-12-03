@@ -69,6 +69,7 @@ The same card on Android, growing out of your phone's camera hole like a dynamic
 ![WaveCard Island on Android — WaveCard and One UI layouts](docs/images/android-island.png)
 
 - **Briefly hold the camera hole** → the card springs out (with haptics). Tap the camera again to close it; long-press it to open the music app.
+- **Lock screen bar** — while the phone is locked, a small bar at the bottom shows the cover, the song and ⏮ ⏯ ⏭, with the theme's waves along its edge. Hold the cover and the bar grows into the full WaveCard card.
 - Works with Spotify, YouTube Music, YouTube and any app that shows media controls. Same themes as the Mac app, and `.wavetheme` files and theme codes open on both.
 - The card's header avoids the camera wherever it is; the camera position is detected automatically or can be set by hand.
 

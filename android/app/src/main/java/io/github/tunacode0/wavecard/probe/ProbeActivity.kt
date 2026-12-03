@@ -199,6 +199,7 @@ private fun ProbeScreen(
 
         UpdatesSection()
         ThemePicker()
+        LockScreenSection()
         CameraSection()
 
         Card("1 · İzinler") {
@@ -344,6 +345,25 @@ private fun UpdatesSection() {
             Button(onClick = { U.check(context, userInitiated = true) }) { Text("Şimdi denetle") }
             available?.let { r -> if (!auto.value) OutlinedButton(onClick = { U.downloadAndInstall(context, r) }) { Text("${r.version} yükle") } }
         }
+    }
+}
+
+/** Kilit ekranı müzik hapı (One UI 9 "Now Bar" benzeri) */
+@Composable
+private fun LockScreenSection() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("wavecard", android.content.Context.MODE_PRIVATE) }
+    val key = io.github.tunacode0.wavecard.island.LockPillController.PREF
+    val on = remember { androidx.compose.runtime.mutableStateOf(prefs.getBoolean(key, true)) }
+    Card("Kilit ekranı") {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Müzik çubuğu", color = Color.White, modifier = Modifier.padding(top = 12.dp))
+            androidx.compose.material3.Switch(checked = on.value, onCheckedChange = {
+                on.value = it; prefs.edit().putBoolean(key, it).apply()
+            })
+        }
+        Text("Telefon kilitliyken altta kapak, şarkı adı ve ⏮ ⏯ ⏭. Kapağa basılı tut → WaveCard adası açılır.",
+            color = Color.Gray, fontSize = 13.sp)
     }
 }
 

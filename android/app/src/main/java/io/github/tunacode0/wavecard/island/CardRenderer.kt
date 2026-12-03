@@ -112,19 +112,19 @@ class CardRenderer(private val engine: WaveEngine) {
 
     // MARK: Arka plan (ThemeBackground)
 
-    private fun drawBackground(c: Canvas, np: NowPlaying, now: Double) {
+    private fun drawBackground(c: Canvas, np: NowPlaying, now: Double, W: Float = baseW, H: Float = baseH) {
         val s = spec
         val pal = np.palette
         when (s.background) {
-            BackgroundStyle.mesh -> drawMesh(c, pal, now)
+            BackgroundStyle.mesh -> drawMesh(c, pal, now, W, H)
             BackgroundStyle.artSharp, BackgroundStyle.artBlurred -> {
                 c.drawColor(Color.BLACK)
                 val art = if (s.background == BackgroundStyle.artBlurred) np.blurredArt else np.artwork
-                if (art != null) drawCover(c, art, 0f, 0f, baseW, baseH)
+                if (art != null) drawCover(c, art, 0f, 0f, W, H)
                 else {
-                    fill.shader = LinearGradient(0f, 0f, baseW, baseH,
+                    fill.shader = LinearGradient(0f, 0f, W, H,
                         intArrayOf(pal[0].argb(0.35), Color.BLACK, pal[2].argb(0.3)), null, Shader.TileMode.CLAMP)
-                    c.drawRect(0f, 0f, baseW, baseH, fill); fill.shader = null
+                    c.drawRect(0f, 0f, W, H, fill); fill.shader = null
                 }
             }
             BackgroundStyle.glass -> {
@@ -133,26 +133,26 @@ class CardRenderer(private val engine: WaveEngine) {
             }
             BackgroundStyle.solid -> c.drawColor(s.backgroundColor1.argb())
             BackgroundStyle.gradient -> {
-                fill.shader = LinearGradient(0f, 0f, baseW, baseH, s.backgroundColor1.argb(), s.backgroundColor2.argb(), Shader.TileMode.CLAMP)
-                c.drawRect(0f, 0f, baseW, baseH, fill); fill.shader = null
+                fill.shader = LinearGradient(0f, 0f, W, H, s.backgroundColor1.argb(), s.backgroundColor2.argb(), Shader.TileMode.CLAMP)
+                c.drawRect(0f, 0f, W, H, fill); fill.shader = null
             }
         }
         c.drawColor(Color.argb((s.backgroundDim * 255).toInt().coerceIn(0, 255), 0, 0, 0))
         if (s.background.usesArtwork) {
-            fill.shader = LinearGradient(0f, baseH / 2, 0f, baseH, Color.TRANSPARENT, Color.argb(89, 0, 0, 0), Shader.TileMode.CLAMP)
-            c.drawRect(0f, baseH / 2, baseW, baseH, fill); fill.shader = null
+            fill.shader = LinearGradient(0f, H / 2, 0f, H, Color.TRANSPARENT, Color.argb(89, 0, 0, 0), Shader.TileMode.CLAMP)
+            c.drawRect(0f, H / 2, W, H, fill); fill.shader = null
         }
         if (s.grain > 0.01) {
             fill.shader = grainShader
             fill.alpha = (0.1 * s.grain * 255).toInt()
             fill.blendMode = BlendMode.OVERLAY
-            c.drawRect(0f, 0f, baseW, baseH, fill)
+            c.drawRect(0f, 0f, W, H, fill)
             fill.shader = null; fill.alpha = 255; fill.blendMode = null
         }
     }
 
     /** Mac'teki AlbumMesh: 3×3 noktalı, yavaşça gezinen renk ağı (düşük çözünürlükte hesaplanır, filtreli büyütülür) */
-    private fun drawMesh(c: Canvas, palette: List<Rgb>, now: Double) {
+    private fun drawMesh(c: Canvas, palette: List<Rgb>, now: Double, W: Float, H: Float) {
         if (now - meshTime > 1.0 / 30) {
             meshTime = now
             val p = if (palette.size >= 4) palette else io.github.tunacode0.wavecard.core.Palette.fallback
@@ -182,7 +182,7 @@ class CardRenderer(private val engine: WaveEngine) {
             }
             mesh.setPixels(meshPx, 0, MESH_W, 0, 0, MESH_W, MESH_H)
         }
-        rect.set(0f, 0f, baseW, baseH)
+        rect.set(0f, 0f, W, H)
         c.drawBitmap(mesh, null, rect, bmpPaint)
     }
 
@@ -626,6 +626,17 @@ class CardRenderer(private val engine: WaveEngine) {
         }
         c.drawPath(path, stroke)
     }
+
+    // MARK: Kilit ekranı hapı için (temaya uyan arka plan, dalgalar, yazı tipi)
+
+    /** Temanın arka planını verilen boyutta çizer (kırpma çağıranın işi) */
+    fun drawThemeBackground(c: Canvas, np: NowPlaying, now: Double, w: Float, h: Float) = drawBackground(c, np, now, w, h)
+
+    /** Temanın dalgaları (stil, renkler, parıltı, akış yönü) — soluk "çalınmamış" kısım olmadan */
+    fun drawThemeWaves(c: Canvas, left: Float, right: Float, baseline: Float, amp: Float) =
+        drawWaves(c, left.toDouble(), right.toDouble(), baseline.toDouble(), amp.toDouble(), amp.toDouble(), (right - left).toDouble(), null)
+
+    fun themeTypeface(bold: Boolean): Typeface = typeface(if (bold) Typeface.BOLD else Typeface.NORMAL)
 
     // MARK: Yardımcılar
 
