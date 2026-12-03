@@ -61,6 +61,16 @@ Eight extra themes made with the Theme Studio. Each one is a ready-to-import fil
 3. Open WaveCard. The first time, macOS may say it can't verify the app — WaveCard is free and isn't signed with a paid Apple developer certificate. Go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**.
 4. WaveCard appears in the menu bar. On first launch it asks once whether it should open when your Mac starts.
 
+### Android (beta): WaveCard Island
+
+The same card on Android, growing out of your phone's camera hole like a dynamic island.
+
+- **Long-press the camera hole** → the card springs out (with haptics). Tap the camera again to close it; long-press it to open the music app.
+- Works with Spotify, YouTube Music, YouTube and any app that shows media controls. Same themes as the Mac app, and `.wavetheme` files and theme codes open on both.
+- The card's header avoids the camera wherever it is; the camera position is detected automatically or can be set by hand.
+
+Download **WaveCard-Android-x.y.z.apk** from the [Android releases](https://github.com/tunacode0/WaveCard/releases?q=android&expanded=true), install it (allow installing from your browser/file manager), then grant the permissions on the first screen: notification access (what's playing), accessibility › WaveCard Island (to draw over the status bar; it only draws, it doesn't read the screen) and optionally the microphone (real waves from the playing audio; nothing is recorded). Android 10 or later.
+
 ## Requirements
 
 - macOS 14.2 or later (uses Core Audio process taps)
@@ -109,6 +119,7 @@ WaveCard/
   Sources/WaveCard/                      # app sources
 docs/images/                             # README images
 themes/                                  # extra themes as importable .wavetheme files
+android/                                 # Android app (Kotlin, Jetpack Compose) — plan in android/PLAN.md
 PARITY.md                                # cross-platform feature checklist
 ```
 

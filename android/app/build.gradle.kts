@@ -13,16 +13,34 @@ android {
         applicationId = "io.github.tunacode0.wavecard"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "1.1.0-beta1"
+        // Yalnızca geliştirme: release derlemesini telefondaki sürümün yanına ayrı paket olarak kurup denemek için
+        if (providers.gradleProperty("wavecardSideBySide").isPresent) applicationIdSuffix = ".sidebyside"
+    }
+
+    // Release imzası: anahtar ve şifreler depoda DEĞİL, ~/.gradle/gradle.properties içinde
+    signingConfigs {
+        create("release") {
+            val file = providers.gradleProperty("WAVECARD_STORE_FILE").orNull
+            if (file != null) {
+                storeFile = file(file)
+                storePassword = providers.gradleProperty("WAVECARD_STORE_PASSWORD").get()
+                keyAlias = providers.gradleProperty("WAVECARD_KEY_ALIAS").get()
+                keyPassword = providers.gradleProperty("WAVECARD_KEY_PASSWORD").get()
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            signingConfig = signingConfigs.getByName("debug")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Yan yana test paketi küçültülmüş haliyle denenebilsin (yayın APK'sı etkilenmez)
+            if (providers.gradleProperty("wavecardSideBySide").isPresent) isDebuggable = true
+            signingConfig = if (providers.gradleProperty("WAVECARD_STORE_FILE").isPresent)
+                signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
     compileOptions {
