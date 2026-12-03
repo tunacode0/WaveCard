@@ -48,9 +48,19 @@ class Spectrum {
     }
 
     /** Her karede çağrılır */
+    /** Son sonuç: Visualizer'a (ses sunucusuna sistem çağrısı) saniyede en fazla 30 kez sorulur */
+    private var lastLevels = BandLevels()
+    private var lastQuery = 0L
+
     fun analyze(): BandLevels {
         val v = viz ?: return BandLevels()
         val now = System.nanoTime()
+        if (now - lastQuery < 30_000_000L) return lastLevels
+        lastQuery = now
+        return analyzeNow(v, now).also { lastLevels = it }
+    }
+
+    private fun analyzeNow(v: Visualizer, now: Long): BandLevels {
         val dt = if (lastNanos == 0L) 1f / 60 else min(0.1f, (now - lastNanos) / 1e9f)
         lastNanos = now
         if (runCatching { v.getFft(fft) }.getOrDefault(-1) != Visualizer.SUCCESS) return BandLevels()

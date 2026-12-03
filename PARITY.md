@@ -26,6 +26,7 @@ Durum: ✅ var · ⏳ planlandı (port bekliyor) · ➖ bu platformda karşılı
 | Ada: açmak için basılı tutma 220 ms, açıkken müzik uygulamasını açmak için 320 ms (Android 1.2.0-beta2) | ➖ | ➖ | ✅ |
 | Kilit ekranı müzik hapı (Android 1.3.0-beta1): altta kapak dairesi + kayan başlık + ⏮ ⏯ ⏭, temaya uyar (arka plan, dalga stili/renkleri hapın alt kenarında, yazı tipi), kapağa basılı tut → hap kendi penceresinde WaveCard kartına büyür, kapanınca hapa döner | ➖ | ➖ | ✅ |
 | Android 1.3.0-beta2: kilit ekranında kart açıkken / hapa dokunduktan sonra 10 sn ekran açık kalır; güncellemede onay penceresi kurulum başına tek kez (Samsung "Session destroyed" düzeltmesi) + bir kez otomatik yeniden deneme | ➖ | ➖ | ✅ |
+| Android 1.3.0-beta3 performans: medya bilgisi 4 Hz önbellek, kapak parmak izi (her karede yeniden işleme hatası), katmansız kademe/soluk dalga, sahte gölge, gölgelendirici/yazı önbelleği, tema listesi önbelleği, Visualizer ≤30 Hz, uyarlanabilir 30 fps + düşük kalite (yavaş cihaz). Galaxy M31: CPU %206 → %97 | ➖ | ⏳ | ✅ |
 | İlk açılış sorusu: "Sistem açılınca başlasın mı?" — yalnızca bir kez, 5 sn kilitli, kapatılamaz (1.0.2) | ✅ | ⏳ | ➖ (Android'de karşılığı yok) |
 | Kapaktan palet (k-means), kapaksız şarkı paleti (FNV-1a) | ✅ | ⏳ | ⏳ |
 | Renk uyumu (Analog/Tamamlayıcı/Üçlü/Monokrom, kapağı takip eden) | ✅ | ⏳ | ⏳ |

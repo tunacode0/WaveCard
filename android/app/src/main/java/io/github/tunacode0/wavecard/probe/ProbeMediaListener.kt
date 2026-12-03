@@ -25,7 +25,7 @@ class ProbeMediaListener : NotificationListenerService() {
     private val tick = object : Runnable {
         override fun run() {
             refresh()
-            handler.postDelayed(this, 1000)
+            handler.postDelayed(this, 2000)
         }
     }
 
@@ -59,6 +59,8 @@ class ProbeMediaListener : NotificationListenerService() {
         }
         ProbeState.topController = controllers.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
             ?: controllers.firstOrNull()
+        // Tanılama listesi yalnızca uygulama ekranı açıkken (her oturum için ek sistem çağrısı)
+        if (!io.github.tunacode0.wavecard.core.Updater.uiVisible && ProbeState.sessions.value.isNotEmpty()) return
         ProbeState.sessions.value = controllers.map { c ->
             val md = c.metadata
             val st = c.playbackState

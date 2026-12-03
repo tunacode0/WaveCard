@@ -13,6 +13,8 @@ import java.util.UUID
 object ThemeStore {
     private const val KEY = "custom_themes"
     private const val PREFIX = "wavetheme:"
+    /** Tema listesi değişince artar (ThemeSpec.all önbelleği için) */
+    @Volatile var version = 0; private set
 
     private fun prefs(c: Context) = c.getSharedPreferences("wavecard", Context.MODE_PRIVATE)
 
@@ -37,6 +39,7 @@ object ThemeStore {
         val arr = runCatching { JSONArray(prefs(c).getString(KEY, "[]")) }.getOrDefault(JSONArray())
         arr.put(o.toString())
         prefs(c).edit().putString(KEY, arr.toString()).apply()
+        version++
         return spec
     }
 
@@ -48,6 +51,7 @@ object ThemeStore {
             if (runCatching { JSONObject(s).optString("id") }.getOrNull() != id) kept.put(s)
         }
         prefs(c).edit().putString(KEY, kept.toString()).apply()
+        version++
         if (prefs(c).getString("theme", "") == id) prefs(c).edit().putString("theme", ThemeSpec.waveCard.id).apply()
     }
 

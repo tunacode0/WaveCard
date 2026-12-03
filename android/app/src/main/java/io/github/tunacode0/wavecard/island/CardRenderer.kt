@@ -23,6 +23,7 @@ import io.github.tunacode0.wavecard.core.Rgb
 import io.github.tunacode0.wavecard.core.ThemeLayout
 import io.github.tunacode0.wavecard.core.ThemeSpec
 import io.github.tunacode0.wavecard.core.ThumbScale
+import io.github.tunacode0.wavecard.core.Perf
 import io.github.tunacode0.wavecard.core.WaveDrawStyle
 import io.github.tunacode0.wavecard.core.WaveEngine
 import kotlin.math.PI
@@ -113,6 +114,7 @@ class CardRenderer(private val engine: WaveEngine) {
     // MARK: Arka plan (ThemeBackground)
 
     private fun drawBackground(c: Canvas, np: NowPlaying, now: Double, W: Float = baseW, H: Float = baseH) {
+        if (Perf.off(Perf.BACKGROUND)) { c.drawColor(Color.rgb(20, 20, 26)); return }
         val s = spec
         val pal = np.palette
         when (s.background) {
@@ -153,7 +155,7 @@ class CardRenderer(private val engine: WaveEngine) {
 
     /** Mac'teki AlbumMesh: 3×3 noktalı, yavaşça gezinen renk ağı (düşük çözünürlükte hesaplanır, filtreli büyütülür) */
     private fun drawMesh(c: Canvas, palette: List<Rgb>, now: Double, W: Float, H: Float) {
-        if (now - meshTime > 1.0 / 30) {
+        if (now - meshTime > 1.0 / 15) {
             meshTime = now
             val p = if (palette.size >= 4) palette else io.github.tunacode0.wavecard.core.Palette.fallback
             val dark = Rgb(0.03, 0.03, 0.05)
@@ -210,7 +212,7 @@ class CardRenderer(private val engine: WaveEngine) {
                 x += 14f + 7f
             }
             textStyle(12.5f, Typeface.BOLD, Color.argb(178, 255, 255, 255))
-            val outW = if (s.showOutput) min(160f, Paint(text).apply { textSize = 12f }.measureText(np.outputLabel) + 12f) else 0f
+            val outW = if (s.showOutput) min(160f, measureCached(np.outputLabel, 12f) + 12f) else 0f
             c.drawText(ellipsize(np.sourceName, max(20f, end - outW - x)), x, centerBaseline(31f), text)
             drawOutputGlyph(c, btnX, 31f, 17f, Color.argb(204, 255, 255, 255))
             hits[Hit.Output] = RectF(btnX - 13f, 20f, btnX + 13f, 42f)
@@ -256,9 +258,10 @@ class CardRenderer(private val engine: WaveEngine) {
                 c.save(); c.scale(scale, scale, cx, cy)
                 when (h) {
                     Hit.Play -> {
+                        fill.color = Color.argb(22, 0, 0, 0); c.drawCircle(cx, cy + 3f, 27f, fill)
+                        fill.color = Color.argb(30, 0, 0, 0); c.drawCircle(cx, cy + 2.5f, 25.5f, fill)
                         fill.color = Color.WHITE
-                        fill.setShadowLayer(8f, 0f, 3f, Color.argb(64, 0, 0, 0))
-                        c.drawCircle(cx, cy, 24f, fill); fill.clearShadowLayer()
+                        c.drawCircle(cx, cy, 24f, fill)
                         val col = Color.argb(217, 0, 0, 0)
                         if (np.isPlaying) drawPause(c, cx, cy, 18f, col) else drawPlay(c, cx + 1.5f, cy, 18f, col)
                     }
@@ -355,7 +358,7 @@ class CardRenderer(private val engine: WaveEngine) {
         val amp = (76.0 - 4) * reveal * s.waveHeight
         drawWaves(c, left, if (hasTrack) thumbX else right, baseline, amp, amp * 0.8, width, if (hasTrack) right else null)
         val accent = s.thumbColor(engine.colors)
-        stroke.shader = LinearGradient(left.toFloat(), 0f, max(left + 1, thumbX).toFloat(), 0f, accent.argb(0.55), Color.WHITE, Shader.TileMode.CLAMP)
+        stroke.shader = lineShader(accent.argb(0.55), Color.WHITE, left.toFloat(), max(left + 1, thumbX).toFloat())
         stroke.strokeWidth = 4.5f
         c.drawLine(left.toFloat(), baseline.toFloat(), thumbX.toFloat(), baseline.toFloat(), stroke)
         stroke.shader = null
@@ -383,7 +386,7 @@ class CardRenderer(private val engine: WaveEngine) {
         }
         val amp = 118.0 * k * reveal * s.waveHeight
         drawWaves(c, left, if (hasTrack) thumbX else right, lineY, amp * 0.9, amp, width, if (hasTrack) right else null)
-        stroke.shader = LinearGradient(left.toFloat(), 0f, max(left + 1, thumbX).toFloat(), 0f, Rgb.WHITE.argb(0.5), Color.WHITE, Shader.TileMode.CLAMP)
+        stroke.shader = lineShader(Rgb.WHITE.argb(0.5), Color.WHITE, left.toFloat(), max(left + 1, thumbX).toFloat())
         stroke.strokeWidth = 11f * k * 2.4f; stroke.alpha = 56
         c.drawLine(left.toFloat(), lineY.toFloat(), thumbX.toFloat(), lineY.toFloat(), stroke)
         stroke.strokeWidth = 11f * k; stroke.alpha = 255
@@ -396,33 +399,39 @@ class CardRenderer(private val engine: WaveEngine) {
 
     /** WaveRenderer.drawWaves: dolu tepeler (ekran karışımı) + çizgiler (parıltılı) + çalınmamış kısımda soluk dalgalar */
     private fun drawWaves(c: Canvas, left: Double, end: Double, baseline: Double, lineAmp: Double, hillAmp: Double, refWidth: Double, ghostTo: Double?) {
+        if (Perf.off(Perf.WAVES)) return
         val s = spec
         if (ghostTo != null && s.ghostWaves && ghostTo - end > 6) {
-            c.saveLayer(null, ghostPaint)
-            drawCore(c, end, ghostTo, baseline, lineAmp * 0.85, hillAmp * 0.85, refWidth, allowGlow = false)
-            c.restore()
+            drawCore(c, end, ghostTo, baseline, lineAmp * 0.85, hillAmp * 0.85, refWidth, allowGlow = false, ghost = true)
         }
         drawCore(c, left, end, baseline, lineAmp, hillAmp, refWidth, allowGlow = true)
     }
 
     private val hillFreqs = doubleArrayOf(1.25, 1.8, 2.6, 1.5)
 
-    private fun drawCore(c: Canvas, left: Double, end: Double, baseline: Double, lineAmp: Double, hillAmp: Double, refWidth: Double, allowGlow: Boolean) {
+    /** Soluk dalga rengi: doygunluk %30, saydamlık %30 (eskiden katman + renk filtresiyle yapılıyordu) */
+    private fun ghostOf(c: Rgb): Rgb {
+        val l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+        return Rgb(l + (c.r - l) * 0.3, l + (c.g - l) * 0.3, l + (c.b - l) * 0.3)
+    }
+
+    private fun drawCore(c: Canvas, left: Double, end: Double, baseline: Double, lineAmp: Double, hillAmp: Double, refWidth: Double, allowGlow: Boolean, ghost: Boolean = false) {
         val s = spec
         val pal = engine.colors
+        val ga = if (ghost) 0.3 else 1.0
         if (s.waveStyle != WaveDrawStyle.line) {
             for (i in intArrayOf(3, 2, 0, 1)) {
                 if (!s.visibleWaves[i]) continue
                 engine.hillPath(path, i, engine.renderPhase(i, s.flowDirection), hillFreqs[i], left, end, baseline, hillAmp, refWidth)
-                val col = s.waveColor(i, pal)
+                val col = s.waveColor(i, pal).let { if (ghost) ghostOf(it) else it }
                 val both = s.waveStyle == WaveDrawStyle.both
-                fill.shader = LinearGradient(0f, (baseline - hillAmp).toFloat(), 0f, baseline.toFloat(),
-                    col.argb(if (both) 0.7 else 1.0), col.towardWhite(0.22).argb(if (both) 0.6 else 0.95), Shader.TileMode.CLAMP)
+                fill.shader = hillShader(i, (baseline - hillAmp).toFloat(), baseline.toFloat(),
+                    col.argb((if (both) 0.7 else 1.0) * ga), col.towardWhite(0.22).argb((if (both) 0.6 else 0.95) * ga))
                 fill.blendMode = BlendMode.SCREEN
                 c.drawPath(path, fill)
                 fill.shader = null
                 stroke.blendMode = BlendMode.SCREEN
-                stroke.color = col.towardWhite(0.4).argb(0.35); stroke.strokeWidth = 1f
+                stroke.color = col.towardWhite(0.4).argb(0.35 * ga); stroke.strokeWidth = 1f
                 c.drawPath(path, stroke)
                 fill.blendMode = null; stroke.blendMode = null
             }
@@ -431,29 +440,33 @@ class CardRenderer(private val engine: WaveEngine) {
             for (i in 3 downTo 0) {
                 if (!s.visibleWaves[i]) continue
                 val w = engine.waves[i]
-                engine.linePath(path2, i, engine.renderPhase(i, s.flowDirection), left, end, baseline, lineAmp, refWidth)
-                val col = s.waveColor(i, pal)
+                val ph = engine.renderPhase(i, s.flowDirection)
+                val n = if (Perf.on(Perf.SEGMENTS)) engine.linePoints(i, ph, left, end, baseline, lineAmp, refWidth) else 1
+                if (!Perf.on(Perf.SEGMENTS)) engine.linePath(path2, i, ph, left, end, baseline, lineAmp, refWidth)
+                if (n == 0) continue
+                val pts = engine.points
+                val col = s.waveColor(i, pal).let { if (ghost) ghostOf(it) else it }
                 val width = (w.lineWidth * s.lineWidth).toFloat()
                 if (allowGlow && s.glow > 0.01) {
                     val strength = min(1.0, (0.3 + 0.5 * w.level) * s.glow)
-                    for ((kk, al) in listOf(5.2f to 0.07, 3.4f to 0.12, 2.1f to 0.2)) {
+                    // Düşük kalitede (yavaş telefon) tek geniş parıltı çizgisi, normalde üç kat
+                    if (Perf.off(Perf.GLOW)) {} else
+                    for ((kk, al) in if (lowQuality) GLOW_LOW else GLOW_HIGH) {
                         stroke.color = col.argb(al * strength); stroke.strokeWidth = width * kk
-                        c.drawPath(path2, stroke)
+                        if (Perf.on(Perf.SEGMENTS)) c.drawLines(pts, 0, n, stroke) else c.drawPath(path2, stroke)
                     }
                 }
-                stroke.color = col.argb(); stroke.strokeWidth = width
-                c.drawPath(path2, stroke)
+                stroke.color = col.argb(ga); stroke.strokeWidth = width
+                if (Perf.on(Perf.SEGMENTS)) c.drawLines(pts, 0, n, stroke) else c.drawPath(path2, stroke)
             }
         }
     }
 
     private fun drawThumb(c: Canvas, x: Float, y: Float, r: Float, ring: Float, color: Rgb, glow: Double, pulse: Double, blurK: Double, spreadK: Double) {
-        if (glow > 0.01) {
+        if (glow > 0.01 && !Perf.off(Perf.GLOW)) {
             val g = (r * (spreadK + blurK * 1.6) * pulse).toFloat()
             val a = min(1.0, 0.9 * glow)
-            fill.shader = RadialGradient(x, y, g,
-                intArrayOf(color.argb(a), color.argb(a * 0.75), color.argb(a * 0.28), color.argb(0.0)),
-                floatArrayOf(0f, 0.32f, 0.62f, 1f), Shader.TileMode.CLAMP)
+            fill.shader = glowShader(color.argb(a), x, y, g)
             c.drawCircle(x, y, g, fill); fill.shader = null
         }
         if (ring > 0.1f) {
@@ -479,9 +492,11 @@ class CardRenderer(private val engine: WaveEngine) {
                 bmpPaint.alpha = 255; c.restore()
             }
         }
+        fill.color = Color.argb(40, 0, 0, 0)
+        c.drawRoundRect(x - 2f, y + 1f, x + size + 2f, y + size + 5f, 16f, 16f, fill)
         path.reset(); path.addRoundRect(x, y, x + size, y + size, 14f, 14f, Path.Direction.CW)
-        fill.color = Color.BLACK; fill.setShadowLayer(6f, 0f, 3f, Color.argb(77, 0, 0, 0))
-        c.drawPath(path, fill); fill.clearShadowLayer()
+        fill.color = Color.BLACK
+        c.drawPath(path, fill)
         c.save(); c.clipPath(path)
         if (art != null) drawCover(c, art, x, y, size, size)
         else {
@@ -514,14 +529,18 @@ class CardRenderer(private val engine: WaveEngine) {
     }
 
     /** Kayan başlık: sığmazsa 1,5 sn bekler, sonra 34 pt/sn kayar (Mac'teki MarqueeTitle) */
+    private fun drawMarqueeOff() = Perf.off(Perf.TEXT)
+
     private fun drawMarquee(
         c: Canvas, title: String, subtitle: String?, x: Float, top: Float, width: Float, height: Float, elapsed: Double,
         leading: Boolean, icon: Bitmap? = null, iconSize: Float = 0f, gap: Float = 0f, loopGap: Float = 48f,
     ) {
+        if (drawMarqueeOff()) return
         val mainColor = text.color
-        val subPaint = Paint(text).apply { typeface = typeface(Typeface.NORMAL); color = Color.argb(153, 255, 255, 255) }
+        subPaint.set(text); subPaint.typeface = typeface(Typeface.NORMAL); subPaint.color = Color.argb(153, 255, 255, 255)
         val subText = subtitle?.let { "  ·  $it" }
-        val tw = text.measureText(title) + (subText?.let { subPaint.measureText(it) } ?: 0f)
+        val titleW = marqueeWidth(text, title)
+        val tw = titleW + (subText?.let { marqueeWidth(subPaint, it) } ?: 0f)
         val unit = (if (icon != null) iconSize + gap else 0f) + tw
         val base = centerBaseline(top + height / 2)
         fun drawUnit(ox: Float) {
@@ -531,7 +550,7 @@ class CardRenderer(private val engine: WaveEngine) {
                 c.drawBitmap(icon, null, rect, bmpPaint); cx += iconSize + gap
             }
             text.color = mainColor; c.drawText(title, cx, base, text)
-            if (subText != null) c.drawText(subText, cx + text.measureText(title), base, subPaint)
+            if (subText != null) c.drawText(subText, cx + titleW, base, subPaint)
         }
         c.save(); c.clipRect(x, top - 4, x + width, top + height + 4)
         if (unit <= width) drawUnit(if (leading) x else x + (width - unit) / 2)
@@ -542,6 +561,40 @@ class CardRenderer(private val engine: WaveEngine) {
             drawUnit(x - off); drawUnit(x - off + cycle)
         }
         c.restore()
+    }
+
+    private val subPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    private var lineGrad: LinearGradient? = null
+    private var lineKey = 0L
+    private val shaderMatrix = android.graphics.Matrix()
+    /** 0→1 birim geçiş bir kez yaratılır; uzunluk/konum yerel matrisle verilir */
+    private fun lineShader(c0: Int, c1: Int, x0: Float, x1: Float): LinearGradient {
+        val key = c0.toLong() shl 32 or (c1.toLong() and 0xffffffffL)
+        if (lineGrad == null || key != lineKey) { lineKey = key; lineGrad = LinearGradient(0f, 0f, 1f, 0f, c0, c1, Shader.TileMode.CLAMP) }
+        shaderMatrix.reset(); shaderMatrix.setScale(x1 - x0, 1f); shaderMatrix.postTranslate(x0, 0f)
+        lineGrad!!.setLocalMatrix(shaderMatrix)
+        return lineGrad!!
+    }
+
+    private var glowGrad: RadialGradient? = null
+    private var glowKey = 0
+    private fun glowShader(color: Int, x: Float, y: Float, radius: Float): RadialGradient {
+        if (glowGrad == null || color != glowKey) {
+            glowKey = color
+            val a = Color.alpha(color) / 255.0
+            fun withA(k: Double) = Color.argb((a * k * 255).toInt(), Color.red(color), Color.green(color), Color.blue(color))
+            glowGrad = RadialGradient(0f, 0f, 1f, intArrayOf(withA(1.0), withA(0.75), withA(0.28), withA(0.0)),
+                floatArrayOf(0f, 0.32f, 0.62f, 1f), Shader.TileMode.CLAMP)
+        }
+        shaderMatrix.reset(); shaderMatrix.setScale(radius, radius); shaderMatrix.postTranslate(x, y)
+        glowGrad!!.setLocalMatrix(shaderMatrix)
+        return glowGrad!!
+    }
+    private val widthMemo = HashMap<String, Float>()
+    private fun marqueeWidth(p: Paint, s: String): Float = widthMemo.getOrPut("${p.textSize}|${p.typeface.hashCode()}|$s") {
+        if (widthMemo.size > 32) widthMemo.clear()
+        p.measureText(s)
     }
 
     // MARK: Simgeler (SF Symbols karşılıkları)
@@ -663,6 +716,8 @@ class CardRenderer(private val engine: WaveEngine) {
     /** Kademeli giriş: saydamlık + 10 pt aşağıdan gelme (Mac'teki .stagger) */
     private inline fun group(c: Canvas, t: Float, block: () -> Unit) {
         if (t <= 0.01f) return
+        // Giriş bittiyse ekstra katman yok (her karede ekran dışı tampon pahalı)
+        if (t >= 0.995f && t <= 1.005f) { block(); return }
         val alpha = (t.coerceIn(0f, 1f) * 255).toInt()
         c.saveLayerAlpha(0f, 0f, baseW, baseH, alpha)
         c.translate(0f, 10f * (1 - t))
@@ -674,7 +729,10 @@ class CardRenderer(private val engine: WaveEngine) {
         c.save(); if (pressed) c.scale(k, k, x, y); block(); c.restore()
     }
 
-    private fun typeface(style: Int): Typeface {
+    private val faceCache = HashMap<String, Typeface>()
+    private fun typeface(style: Int): Typeface = faceCache.getOrPut("${spec.fontStyle}|$style") { makeTypeface(style) }
+
+    private fun makeTypeface(style: Int): Typeface {
         val bold = style == Typeface.BOLD
         return when (spec.fontStyle) {
             FontStyle.serif -> Typeface.create(Typeface.SERIF, style)
@@ -684,14 +742,32 @@ class CardRenderer(private val engine: WaveEngine) {
         }
     }
 
+    private var textMono = false
     private fun textStyle(size: Float, style: Int, color: Int, mono: Boolean = false) {
-        text.textSize = size; text.typeface = typeface(style); text.color = color; text.textAlign = Paint.Align.LEFT
-        text.fontFeatureSettings = if (mono) "tnum" else null
+        if (text.textSize != size) text.textSize = size
+        val tf = typeface(style); if (text.typeface !== tf) text.typeface = tf
+        text.color = color; text.textAlign = Paint.Align.LEFT
+        // fontFeatureSettings'i her çağrıda yazmak yazı önbelleğini sıfırlar: yalnızca değişince
+        if (mono != textMono) { textMono = mono; text.fontFeatureSettings = if (mono) "tnum" else null }
     }
 
     private fun centerBaseline(cy: Float): Float { val fm = text.fontMetrics; return cy - (fm.ascent + fm.descent) / 2 }
 
-    private fun ellipsize(s: String, max: Float): String {
+    private val measurePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val measureMemo = HashMap<String, Float>()
+    private fun measureCached(s: String, size: Float): Float = measureMemo.getOrPut("$size|$s") {
+        if (measureMemo.size > 64) measureMemo.clear()
+        measurePaint.textSize = size; measurePaint.measureText(s)
+    }
+
+    /** Kısaltılmış metin de önbellekte (uzun adlar için her karede döngüyle ölçmesin) */
+    private val ellipsisMemo = HashMap<String, String>()
+    private fun ellipsize(s: String, max: Float): String = ellipsisMemo.getOrPut("${text.textSize}|${text.typeface.hashCode()}|${max.toInt()}|$s") {
+        if (ellipsisMemo.size > 64) ellipsisMemo.clear()
+        ellipsizeNow(s, max)
+    }
+
+    private fun ellipsizeNow(s: String, max: Float): String {
         if (text.measureText(s) <= max) return s
         var end = s.length
         while (end > 0 && text.measureText(s, 0, end) + text.measureText("…") > max) end--
@@ -700,5 +776,22 @@ class CardRenderer(private val engine: WaveEngine) {
 
     private fun fmt(ms: Long): String { val s = (ms / 1000).coerceAtLeast(0); return "%02d:%02d".format(s / 60, s % 60) }
 
-    companion object { const val MESH_W = 28; const val MESH_H = 16 }
+    companion object {
+        const val MESH_W = 22; const val MESH_H = 12
+        private val GLOW_HIGH = listOf(5.2f to 0.07, 3.4f to 0.12, 2.1f to 0.2)
+        private val GLOW_LOW = listOf(3.4f to 0.16)
+    }
+
+    /** Yavaş telefonda: tek parıltı çizgisi, daha seyrek dalga noktaları (çağıran ayarlar) */
+    var lowQuality = false
+        set(v) { field = v; engine.pathStepDiv = if (v) 3.5 else 2.0 }
+
+    // G) Renk geçişleri her karede yeniden yaratılmasın: renk/konum değişmedikçe aynı gölgelendirici
+    private val hillCache = arrayOfNulls<LinearGradient>(4)
+    private val hillKey = arrayOfNulls<String>(4)
+    private fun hillShader(i: Int, y0: Float, y1: Float, c0: Int, c1: Int): LinearGradient {
+        val key = "$y0|$y1|$c0|$c1"
+        if (hillKey[i] != key) { hillKey[i] = key; hillCache[i] = LinearGradient(0f, y0, 0f, y1, c0, c1, Shader.TileMode.CLAMP) }
+        return hillCache[i]!!
+    }
 }

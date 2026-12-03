@@ -151,11 +151,17 @@ data class ThemeSpec(
 
         /** Hazır + uygulamayla gelen yaratıcı temalar (assets/themes/ *.wavetheme) + kullanıcının içe aktardıkları */
         fun all(context: Context): List<ThemeSpec> {
+            cache?.let { (v, list) -> if (v == ThemeStore.version) return list }
             val extra = context.assets.list("themes").orEmpty().sorted().mapNotNull { file ->
                 runCatching { decodeLenient(context.assets.open("themes/$file").bufferedReader().readText()) }.getOrNull()
             }
-            return builtIns + extra + ThemeStore.custom(context)
+            val list = builtIns + extra + ThemeStore.custom(context)
+            cache = ThemeStore.version to list
+            return list
         }
+
+        /** (ThemeStore sürümü, liste): içe aktarma/silme olunca yenilenir */
+        @Volatile private var cache: Pair<Int, List<ThemeSpec>>? = null
 
         /** Eksik alanlar hazır temadan tamamlanır (Mac'teki decodeLenient ile aynı davranış) */
         fun decodeLenient(json: String): ThemeSpec {

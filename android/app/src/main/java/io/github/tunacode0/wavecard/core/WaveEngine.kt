@@ -33,6 +33,8 @@ class WaveEngine {
     private var targetColors: List<Rgb> = Palette.fallback
     private var lastTime: Double? = null
     private var revealStart = Double.NEGATIVE_INFINITY
+    /** Dalga yolunda kaç birimde bir nokta (2 = Mac ile aynı; yavaş telefonda daha seyrek) */
+    var pathStepDiv = 2.0
 
     init { waves.forEachIndexed { i, w -> w.phase = i * 1.3 } }
 
@@ -80,7 +82,7 @@ class WaveEngine {
         if (span <= 2) return
         val w = waves[i]
         val amp = maxAmp * (0.10 + 0.90 * w.level)
-        val steps = max(8, (span / 2).toInt())
+        val steps = max(8, (span / pathStepDiv).toInt())
         for (s in 0..steps) {
             val t = s.toDouble() / steps
             val x = x0 + t * span
@@ -93,6 +95,37 @@ class WaveEngine {
         }
     }
 
+    /**
+     * Aynı çizgi dalga, Path yerine Canvas.drawLines biçiminde (x0,y0,x1,y1, x1,y1,x2,y2 …).
+     * Path her karede değiştiği için Android onu her karede işlemcide üçgenlere çevirir (yuvarlak birleşimli kalın
+     * çizgilerde çok pahalı); kısa çizgi parçalarını ise ekran kartı doğrudan çizer. Döner: kullanılan float sayısı.
+     */
+    fun linePoints(i: Int, phase: Double, x0: Double, x1: Double, baseline: Double, maxAmp: Double, refWidth: Double): Int {
+        val span = x1 - x0
+        if (span <= 2) return 0
+        val w = waves[i]
+        val amp = maxAmp * (0.10 + 0.90 * w.level)
+        val steps = max(8, (span / pathStepDiv).toInt())
+        if (points.size < steps * 4) points = FloatArray(steps * 4 + 16)
+        var px = 0f; var py = 0f; var n = 0
+        for (s in 0..steps) {
+            val t = s.toDouble() / steps
+            val x = x0 + t * span
+            val u = x / refWidth
+            val env = sin(PI * t).pow(1.2)
+            val shape = 0.5 + 0.35 * sin(2 * PI * w.spatialFreq * u - phase) +
+                0.15 * sin(2 * PI * w.spatialFreq * 2.13 * u - 1.37 * phase)
+            val fx = x.toFloat(); val fy = (baseline - amp * env * max(0.0, shape)).toFloat()
+            if (s > 0) { points[n++] = px; points[n++] = py; points[n++] = fx; points[n++] = fy }
+            px = fx; py = fy
+        }
+        return n
+    }
+
+    /** linePoints çıktısı (yeniden kullanılır: her karede yeni dizi yok) */
+    var points = FloatArray(1024)
+        private set
+
     /** One UI tarzı dolu tepe */
     fun hillPath(out: Path, i: Int, phase: Double, freq: Double, x0: Double, x1: Double, baseline: Double, maxAmp: Double, refWidth: Double) {
         out.reset()
@@ -100,7 +133,7 @@ class WaveEngine {
         if (span <= 2) return
         val w = waves[i]
         val amp = maxAmp * (0.30 + 0.70 * w.level)
-        val steps = max(8, (span / 2).toInt())
+        val steps = max(8, (span / pathStepDiv).toInt())
         val offset = i * 1.3
         out.moveTo(x0.toFloat(), baseline.toFloat())
         for (s in 0..steps) {

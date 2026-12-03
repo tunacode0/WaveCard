@@ -97,6 +97,11 @@ class ProbeActivity : ComponentActivity() {
     /** Dosya yöneticisi/Telegram vb. "Birlikte aç" ya da "Paylaş" ile gelen tema */
     private fun handleIncoming(i: Intent?) {
         i ?: return
+        // Geliştirme (adb): performans ölçümü bayrakları
+        if (i.hasExtra("perf_flags")) {
+            io.github.tunacode0.wavecard.core.Perf.mask = i.getIntExtra("perf_flags", 0)
+            if (i.getBooleanExtra("perf_reset_slow", false)) FramePacer.deviceSlow = false
+        }
         // Geliştirme (adb): güncellemeyi denetle
         if (i.getBooleanExtra("check_update", false)) { io.github.tunacode0.wavecard.core.Updater.check(this, userInitiated = true); return }
         // README ekran görüntüsü modu (adb)

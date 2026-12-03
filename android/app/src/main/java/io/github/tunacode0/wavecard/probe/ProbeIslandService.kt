@@ -161,6 +161,35 @@ class ProbeIslandService : AccessibilityService() {
     }
 }
 
+/** Ucuz gölge: (genişleme dp, saydamlık) katmanları — her karede bulanıklaştırma yok */
+private val SHADOW_STEPS = listOf(14f to 10, 9f to 16, 5f to 24, 2f to 30)
+
+/**
+ * Uyarlanabilir kare hızı: telefon 60 fps'e yetişemiyorsa (kare aralığı ortalaması 20 ms'yi aşarsa) her ikinci
+ * karede çiz ve düşük kaliteye geç. Kararlı 30 fps, titreyen 35–40'tan akıcı görünür. Yarım hıza geçince ölçüm
+ * iyileşeceği için geri dönülmez (ileri geri zıplamasın); cihaz "yavaş" diye hatırlanır, sonraki açılış baştan yarım hızda.
+ */
+class FramePacer {
+    companion object { @Volatile var deviceSlow = false }
+    private var last = 0L
+    private var avgMs = 16.7
+    private var frames = 0
+    private var odd = false
+    val lowQuality get() = deviceSlow
+
+    fun shouldDraw(nanos: Long, animating: Boolean): Boolean {
+        if (last != 0L) {
+            val ms = (nanos - last) / 1e6
+            if (ms < 100) { avgMs += (ms - avgMs) * 0.08; frames++ }
+        }
+        last = nanos
+        if (!deviceSlow && frames > 40 && avgMs > 20.0) deviceSlow = true
+        if (!deviceSlow || animating) return true
+        odd = !odd
+        return odd
+    }
+}
+
 /** Basılı tutma süreleri: açmak için kısa, uygulamayı açmak için biraz daha uzun (yanlışlıkla olmasın) */
 private const val OPEN_HOLD_MS = 220L
 private const val APP_HOLD_MS = 320L
@@ -222,6 +251,8 @@ class IslandView(
     private val appear = FloatArray(3)
 
     private val black = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val shadowRect = RectF()
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val clip = Path()
     private val shapeRect = RectF()
@@ -235,19 +266,26 @@ class IslandView(
         }
     }
 
+    private val pacer = FramePacer()
+
     private val frame = object : Choreographer.FrameCallback {
         override fun doFrame(nanos: Long) {
             if (phase == Phase.Hidden) return
+            Choreographer.getInstance().postFrameCallback(this)
+            // Yavaş telefonda her ikinci karede çiz (kararlı 30 fps); açılış/kapanış yayı hep tam hızda
+            if (!io.github.tunacode0.wavecard.core.Perf.on(io.github.tunacode0.wavecard.core.Perf.NOPACE) &&
+                !pacer.shouldDraw(nanos, animating = phase != Phase.Open)) return
+            renderer.lowQuality = pacer.lowQuality
             val t = now()
             np.refresh(t)
             val levels = when {
+                io.github.tunacode0.wavecard.core.Perf.off(io.github.tunacode0.wavecard.core.Perf.SPECTRUM) -> WaveEngine.demoLevels(t)
                 spectrum.available -> spectrum.analyze()
                 np.isPlaying -> { spectrum.analyze(); WaveEngine.demoLevels(t) }   // gerçek ses yoksa: senkron demo ritim
                 else -> { spectrum.analyze(); BandLevels() }
             }
             engine.step(t, levels, 1.0, renderer.spec.flowSpeed)
             invalidate()
-            Choreographer.getInstance().postFrameCallback(this)
         }
     }
 
@@ -434,21 +472,29 @@ class IslandView(
         val radius = lerp(fromR, (renderer.spec.cornerRadius * f).toFloat(), min(pw, ph))
         shapeRect.set(l, tp, r, b)
 
-        black.setShadowLayer(18 * d * min(pw, ph).toFloat(), 0f, 6 * d, Color.argb((renderer.spec.shadow * 110).toInt(), 0, 0, 0))
+        val sh = min(pw, ph).toFloat().coerceIn(0f, 1f) * renderer.spec.shadow.toFloat()
+        if (sh > 0.02f && !io.github.tunacode0.wavecard.core.Perf.off(io.github.tunacode0.wavecard.core.Perf.SHADOW)) {
+            for ((grow, a) in SHADOW_STEPS) {
+                shadowPaint.color = Color.argb((a * sh).toInt(), 0, 0, 0)
+                shadowRect.set(shapeRect.left - grow * d, shapeRect.top - grow * d + 6 * d, shapeRect.right + grow * d, shapeRect.bottom + grow * d + 6 * d)
+                c.drawRoundRect(shadowRect, radius + grow * d, radius + grow * d, shadowPaint)
+            }
+        }
         c.drawRoundRect(shapeRect, radius, radius, black)
-        black.clearShadowLayer()
 
         // Kamera adası: siyah delikten çıkar → arka plan sonradan belirir. Kilit hapı zaten temalı:
         // arka plan baştan sona görünür (kapanırken siyaha dönmesin, hapa kesintisiz dönüşsün)
         val body = if (morphFrom != null) 1.0 else ((min(pw, ph) - 0.25) / 0.5).coerceIn(0.0, 1.0)
         if (body > 0) {
-            clip.reset(); clip.addRoundRect(shapeRect, radius, radius, Path.Direction.CW)
-            c.save(); c.clipPath(clip)
-            c.saveLayerAlpha(shapeRect, (body * 255).toInt())
+            val settled = phase == Phase.Open
+            c.save()
+            if (!settled) { clip.reset(); clip.addRoundRect(shapeRect, radius, radius, Path.Direction.CW); c.clipPath(clip) }
+            if (body < 0.995) c.saveLayerAlpha(shapeRect, (body * 255).toInt())
             c.translate((cardRect.left - winX).toFloat(), (cardRect.top - winY).toFloat())
             c.scale(f, f)
             renderer.draw(c, np, t, appear, pressed, scrub)
-            c.restore(); c.restore()
+            if (body < 0.995) c.restore()
+            c.restore()
         }
     }
 

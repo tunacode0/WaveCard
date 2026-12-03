@@ -146,6 +146,11 @@ class LockPillView(
     private val path = Path()
     private val rect = RectF()
     private val matrix = Matrix()
+    private val capsule = Path()
+    private var capsuleW = -1
+    private var shaderArt: android.graphics.Bitmap? = null
+    private var artShader: BitmapShader? = null
+    private val pacer = io.github.tunacode0.wavecard.probe.FramePacer()
 
     private var appearAt = 0.0
     private var pressed = -1          // 0 önceki · 1 oynat · 2 sonraki
@@ -175,6 +180,9 @@ class LockPillView(
 
     private val frame = object : Choreographer.FrameCallback {
         override fun doFrame(n: Long) {
+            Choreographer.getInstance().postFrameCallback(this)
+            if (!pacer.shouldDraw(n, animating = now() - appearAt < 0.6)) return
+            renderer.lowQuality = pacer.lowQuality
             val t = now()
             np.refresh(t)
             val lv = when {
@@ -184,7 +192,6 @@ class LockPillView(
             }
             engine.step(t, lv, 1.0, renderer.spec.flowSpeed)
             invalidate()
-            Choreographer.getInstance().postFrameCallback(this)
         }
     }
 
@@ -231,8 +238,9 @@ class LockPillView(
 
         // Hap gövdesi: temanın arka planı, kapsül şekline kırpılmış
         val p = pill
-        val capsule = Path().apply { addRoundRect(p, p.height() / 2, p.height() / 2, Path.Direction.CW) }
-        c.saveLayerAlpha(p, alpha)
+        if (capsuleW != width) { capsuleW = width; capsule.reset(); capsule.addRoundRect(p, p.height() / 2, p.height() / 2, Path.Direction.CW) }
+        val layered = alpha < 255
+        if (layered) c.saveLayerAlpha(p, alpha) else c.save()
         c.save(); c.clipPath(capsule)
         renderer.drawThemeBackground(c, np, t, p.width(), p.height())
         // Dalgalar hapın İÇİNDE: alt kenar boyunca, düğmelerin altında
@@ -252,7 +260,8 @@ class LockPillView(
         val cy = pillH / 2f
         val art = np.artwork
         if (art != null) {
-            val shader = BitmapShader(art, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            if (art !== shaderArt) { shaderArt = art; artShader = BitmapShader(art, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
+            val shader = artShader!!
             val scale = s / min(art.width, art.height)
             matrix.reset(); matrix.setScale(scale, scale)
             matrix.postTranslate(artCx - art.width * scale / 2, cy - art.height * scale / 2)
