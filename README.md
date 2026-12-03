@@ -1,0 +1,97 @@
+# WaveCard
+
+**A music-reactive player card for the macOS menu bar.**
+Live waves react to the bass, vocals, treble and rhythm of whatever you're playing, take their colors from the album artwork, and sit on a progress line you can scrub.
+
+![WaveCard and One UI themes](docs/images/hero.png)
+
+Built natively for Apple Silicon with SwiftUI, Core Audio and Accelerate — no Electron, no web views.
+
+## Features
+
+- **Four bands, four waves** — Bass, Vocals, Treble and Rhythm are analyzed separately (FFT via vDSP) and each drives its own wave. Waves flow to the right and speed up with the music.
+- **Colors from the artwork** — the palette is extracted from the current cover (k-means) and updates with every song. Songs without artwork get their own stable palette.
+- **Two layouts, seven built-in themes** — the WaveCard layout and a One UI–inspired media player layout; Neon, Minimal (glass), Sunset, Ocean and Retro presets.
+- **Theme Studio** — design your own themes with a live preview: wave style (line / filled / both), colors that follow the artwork or fixed colors, color harmonies (analogous, complementary, triadic, monochrome), backgrounds (fluid mesh, artwork, blurred, glass, solid, gradient), card size, corners, thumb and glow, fonts and buttons. Undo/redo, hold-to-compare, “Surprise me”, and share themes as a code or `.wavetheme` file.
+- **Scrub, preview, control** — drag the thumb to seek, hover the line for a time preview, scroll on the card to change volume.
+- **Spotify playlist panel** — opens under the card and shows the playlist, album or Liked Songs that's playing; click a track to play it in context.
+- **Menu bar first** — opens from the menu bar with a spring animation, briefly appears when the song changes, live menu bar icon.
+- **Keyboard** — customizable global shortcuts (show/hide, play/pause, next, previous; default ⌃⌥W to toggle). While the card is open: Space, ←/→, ↑/↓, ⎋.
+- **Efficient** — animations sleep when nothing is playing; ~30 MB of memory while the card is closed.
+- **English and Turkish** — English by default; switch in **Settings › General › Language**.
+
+![Built-in themes](docs/images/themes.png)
+
+## Supported sources
+
+| Source | Title & artwork | Time & seeking | Controls |
+|---|---|---|---|
+| Spotify | ✅ | ✅ | ✅ (+ shuffle, playlist panel) |
+| Apple Music | ✅ | ✅ | ✅ (+ shuffle, favorite) |
+| VLC | ✅ (from file tags) | ✅ | ✅ |
+| YouTube / YouTube Music in Chrome, Brave, Edge, Vivaldi, Safari | ✅ | ✅ ¹ | ✅ ¹ |
+| Any other app | waves react to all system audio | — | — |
+
+¹ Requires enabling *Allow JavaScript from Apple Events* once in the browser (Chrome: **View › Developer › Allow JavaScript from Apple Events**, per profile). WaveCard shows a hint with the exact steps.
+
+## Requirements
+
+- macOS 14.2 or later (uses Core Audio process taps)
+- Apple Silicon Mac
+- Xcode **not** required — Command Line Tools are enough
+
+## Build & install
+
+```bash
+git clone https://github.com/tunacode0/WaveCard.git
+cd WaveCard/WaveCard
+./build.sh install      # builds a release, installs to /Applications and launches it
+```
+
+`./build.sh` alone builds `WaveCard/build/WaveCard.app` without installing. The app is ad-hoc signed, so macOS may ask for permissions again after each rebuild.
+
+### Permissions
+
+On first use macOS asks for:
+
+- **Audio capture** — to analyze system audio for the waves. Nothing is recorded or stored.
+- **Automation** — to read the current song from Spotify, Music, VLC or your browser and to control playback.
+
+### Spotify playlist panel (optional)
+
+1. Open the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard), choose **Create app** and select **Web API**.
+2. Add the redirect URI `http://127.0.0.1:43821/callback`.
+3. Paste the Client ID in **Settings › Spotify** and press **Connect**.
+
+Spotify requires the owner of a developer app to have Premium. Due to Spotify's 2026 API rules, full track lists are only available for playlists you own or collaborate on; for others WaveCard shows what's up next. Tokens are stored in the macOS Keychain.
+
+## Roadmap
+
+WaveCard is developed for three platforms in parallel; the Mac app is the reference implementation.
+
+- **Windows** — the same card from the system tray (C# / WinUI 3), with a game mode that never triggers the exclusive-fullscreen black screen.
+- **Android** — a local music player whose now-playing screen uses the WaveCard design (Kotlin / Jetpack Compose / Media3).
+
+Feature parity is tracked in [PARITY.md](PARITY.md) (Turkish).
+
+## Project layout
+
+```
+WaveCard/
+  Package.swift, build.sh, Resources/   # Swift package, build script, Info.plist & localizations
+  Sources/WaveCard/                      # app sources
+docs/images/                             # README images
+PARITY.md                                # cross-platform feature checklist
+```
+
+Code comments are written in Turkish.
+
+## Notes
+
+The “One UI” theme is an original re-creation inspired by Samsung's One UI 9 media player. WaveCard is not affiliated with or endorsed by Samsung, Spotify, Apple, Google or VideoLAN; all trademarks belong to their owners. README screenshots use generated artwork and fictional song titles.
+
+## License
+
+[MIT](LICENSE) © 2026 Tuna Büyükpınar
+
+Created by **Tuna Büyükpınar**.

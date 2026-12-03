@@ -1,0 +1,3 @@
+"NSAudioCaptureUsageDescription" = "WaveCard analyzes system audio to animate the waves with your music. Nothing is recorded.";
+"NSAppleEventsUsageDescription" = "WaveCard reads the song title, artwork and playback state from Spotify, Apple Music, VLC and YouTube in your browser, and lets you control playback.";
+"NSHumanReadableCopyright" = "© 2026 Tuna Büyükpınar";

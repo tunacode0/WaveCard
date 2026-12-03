@@ -1,0 +1,44 @@
+# WaveCard — Platform Eşitlik Listesi
+
+Mac, Windows ve Android **paralel** geliştirilir. Bir platformda eklenen/değişen her özellik burada
+işaretlenir ve diğer ikisine aynı turda taşınır.
+
+Durum: ✅ var · ⏳ planlandı (port bekliyor) · ➖ bu platformda karşılığı yok / farklı çözüm
+
+Ürünler:
+- **Mac** (referans): menü çubuğu kartı — `WaveCard/` (SwiftUI)
+- **Windows**: aynı kart, sistem tepsisinden — C# + WinUI 3 + Win2D (henüz başlamadı)
+- **Android**: Samsung Music benzeri müzik oynatıcı; şimdi çalıyor ekranı + mini oynatıcı kart tasarımında —
+  Kotlin + Jetpack Compose + Media3 (henüz başlamadı). Sistem medya bildirimini uygulama çizemez
+  (Android 13+); Samsung One UI 9'da sistem zaten dalgalı oynatıcıyı gösterir.
+
+## Ortak (tek tanım, üç platformda birebir)
+| Öğe | Mac | Windows | Android |
+|---|---|---|---|
+| Tema dosyası `.wavetheme` (JSON şeması, hoşgörülü okuma) | ✅ | ⏳ | ⏳ |
+| Dalga motoru (bant seviyeleri, faz, akış yönü, demo ritim) | ✅ | ⏳ | ⏳ |
+| Kapaktan palet (k-means), kapaksız şarkı paleti (FNV-1a) | ✅ | ⏳ | ⏳ |
+| Renk uyumu (Analog/Tamamlayıcı/Üçlü/Monokrom, kapağı takip eden) | ✅ | ⏳ | ⏳ |
+| One UI ölçüleri (1820×755 referans) | ✅ | ⏳ | ⏳ |
+| 7 hazır tema (WaveCard, One UI, Neon, Minimal, Gün Batımı, Okyanus, Retro) | ✅ | ⏳ | ⏳ |
+| Varsayılanlar: kart **Küçük**, sanatçı adı **açık**, tutamak %100 = boyut 0.844 / halka 1.43 taban | ✅ | ⏳ | ⏳ |
+
+## Kart ve etkileşim
+| Özellik | Mac | Windows | Android |
+|---|---|---|---|
+| Kart (WaveCard + One UI düzeni), açılış animasyonu | ✅ | ⏳ | ⏳ (uygulama içi) |
+| Soluk dalgalar, gren, kenar ışığı, kapak parlaması | ✅ | ⏳ | ⏳ |
+| Tutamakla sarma + süre önizleme baloncuğu | ✅ | ⏳ | ⏳ |
+| Kaydırarak ses + ses göstergesi | ✅ | ⏳ (uygulama başına ses) | ⏳ (parmakla) |
+| Kart açıkken Boşluk = oynat/duraklat, ←/→, ↑/↓, ⎋ | ✅ (kart açılınca odak alır) | ⏳ | ➖ |
+| Özelleştirilebilir genel kısayollar (kart, oynat/duraklat, sonraki, önceki) | ✅ | ⏳ (RegisterHotKey) | ➖ (Hızlı Ayarlar kutucuğu / kulaklık tuşları) |
+| Şarkı değişince kısa gösterim | ✅ | ⏳ | ⏳ (isteğe bağlı yüzen kart) |
+| Oyun / tam ekran davranışı | ➖ | ⏳ (odak almayan pencere + oyun modu) | ➖ |
+| Spotify çalma listesi paneli (Web API, PKCE) | ✅ | ⏳ | ➖ (kendi kütüphanesi) |
+| YouTube / YouTube Music (başlık, küçük resim, süre, sarma, oynat/duraklat, sonraki/önceki, ses) | ✅ (Chrome/Brave/Edge/Vivaldi/Safari, AppleScript + JS) | ⏳ (GSMTC tarayıcıları zaten kapsar) | ➖ |
+| Tema Stüdyosu (geçmiş, karşılaştır, uyum, Şaşırt, paylaşım kodu) | ✅ | ⏳ | ⏳ |
+| Arayüz dili: English (varsayılan) + Türkçe, Ayarlar › General › Language; `L("en", "tr")` | ✅ | ⏳ | ⏳ |
+| Yapımcı bilgisi (Hakkında, Ayarlar, telif: Tuna Büyükpınar) | ✅ | ⏳ | ⏳ |
+| Boştayken uyku, performans modları | ✅ | ⏳ | ⏳ |
+
+Son güncelleme: 2026-12-03 (YouTube, varsayılanlar, yapımcı bilgisi: Tuna Büyükpınar)

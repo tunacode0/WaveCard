@@ -1,0 +1,12 @@
+# Swift Package Manager build products
+.build/
+.swiftpm/
+WaveCard/build/
+
+# macOS
+.DS_Store
+
+# Editor settings (local paths)
+.vscode/
+*.xcuserstate
+xcuserdata/

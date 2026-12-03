@@ -1,0 +1,3 @@
+"NSAudioCaptureUsageDescription" = "WaveCard, dalgaları müziğe göre hareket ettirmek için sistem sesini analiz eder. Hiçbir şey kaydedilmez.";
+"NSAppleEventsUsageDescription" = "WaveCard; Spotify, Apple Music, VLC ve tarayıcındaki YouTube'dan şarkı adını, kapağı ve oynatma durumunu okur ve oynatmayı kontrol etmeni sağlar.";
+"NSHumanReadableCopyright" = "© 2026 Tuna Büyükpınar";
