@@ -53,6 +53,13 @@ Eight extra themes made with the Theme Studio. Each one is a ready-to-import fil
 
 ¹ Requires enabling *Allow JavaScript from Apple Events* once in the browser (Chrome: **View › Developer › Allow JavaScript from Apple Events**, per profile). WaveCard shows a hint with the exact steps.
 
+## Download
+
+1. Download **WaveCard-x.y.z.dmg** from the [latest release](https://github.com/tunacode0/WaveCard/releases/latest).
+2. Open it and drag **WaveCard** onto **Applications**.
+3. Open WaveCard. The first time, macOS may say it can't verify the app — WaveCard is free and isn't signed with a paid Apple developer certificate. Go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**.
+4. WaveCard appears in the menu bar. On first launch it asks once whether it should open when your Mac starts.
+
 ## Requirements
 
 - macOS 14.2 or later (uses Core Audio process taps)
@@ -67,7 +74,7 @@ cd WaveCard/WaveCard
 ./build.sh install      # builds a release, installs to /Applications and launches it
 ```
 
-`./build.sh` alone builds `WaveCard/build/WaveCard.app` without installing. The app is ad-hoc signed, so macOS may ask for permissions again after each rebuild.
+`./build.sh` alone builds `WaveCard/build/WaveCard.app` without installing; `./make-dmg.sh` makes the drag-and-drop installer `WaveCard/build/WaveCard-<version>.dmg`. The app is ad-hoc signed, so macOS may ask for permissions again after each rebuild.
 
 ### Permissions
 
