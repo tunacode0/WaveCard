@@ -151,16 +151,32 @@ object Updater {
                 conn.setRequestProperty("User-Agent", "WaveCard-Updater")
                 conn.instanceFollowRedirects = true
                 conn.connectTimeout = 15_000; conn.readTimeout = 60_000
-                conn.inputStream.use { input -> file.outputStream().use { input.copyTo(it) } }
+                val total = conn.contentLengthLong
+                Progress.show(app, rel.version, 0, total)
+                conn.inputStream.use { input ->
+                    file.outputStream().use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        var done = 0L; var lastShown = 0L
+                        while (true) {
+                            val n = input.read(buf); if (n < 0) break
+                            out.write(buf, 0, n); done += n
+                            val now = System.currentTimeMillis()
+                            if (now - lastShown > 250) { lastShown = now; Progress.show(app, rel.version, done, total) }
+                        }
+                    }
+                }
                 log("downloaded ${file.length()} bytes")
                 verify(app, file)
                 log("verified, installing")
                 status.value = L("Installing ${rel.version}…", "${rel.version} kuruluyor…")
+                Progress.installing(app, rel.version)
+                app.getSharedPreferences("wavecard", Context.MODE_PRIVATE).edit().putString("updating_to", rel.version).apply()
                 install(app, file)
                 log("session committed")
             } catch (e: Throwable) {
                 Log.w(TAG, "update failed", e)
                 status.value = L("Update failed: ${e.message}", "Güncelleme başarısız: ${e.message}")
+                Progress.failed(app, e.message ?: "?")
             }
         }
     }
@@ -218,28 +234,87 @@ object Updater {
                     status.value = L("Tap Update to finish", "Bitirmek için Güncelle'ye dokun")
                     // Uygulama ekrandaysa onay oradan açılır; her ihtimale karşı bildirim de gösterilir
                     pendingConfirm.value = confirm
-                    notifyConfirm(context, confirm)
+                    Progress.confirm(context, confirm)
                     try { context.startActivity(confirm) } catch (_: Throwable) {}
                 }
                 PackageInstaller.STATUS_SUCCESS -> { Log.i(TAG, "installed"); status.value = L("Updated", "Güncellendi") }
+                PackageInstaller.STATUS_FAILURE_ABORTED -> { Progress.cancel(context); status.value = L("Update cancelled", "Güncelleme iptal edildi") }
                 else -> {
                     val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "?"
                     Log.w(TAG, "install failed: $msg")
                     status.value = L("Update failed: ", "Güncelleme başarısız: ") + msg
+                    Progress.failed(context, msg)
                 }
             }
         }
+    }
 
-        private fun notifyConfirm(c: Context, confirm: Intent) {
-            val nm = c.getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, L("Updates", "Güncellemeler"), NotificationManager.IMPORTANCE_DEFAULT))
-            val pi = PendingIntent.getActivity(c, 7, confirm, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            val n = android.app.Notification.Builder(c, CHANNEL)
-                .setSmallIcon(android.R.drawable.stat_sys_download_done)
-                .setContentTitle(L("WaveCard update ready", "WaveCard güncellemesi hazır"))
-                .setContentText(L("Tap to install", "Kurmak için dokun"))
-                .setContentIntent(pi).setAutoCancel(true).build()
-            try { nm.notify(7, n) } catch (_: Throwable) {}
+    /** Güncellemeden sonra (yeni sürüm ilk kez çalışınca): "WaveCard X güncellendi" bildirimi */
+    class UpdatedReceiver : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+            val p = context.getSharedPreferences("wavecard", Context.MODE_PRIVATE)
+            p.edit().remove("updating_to").apply()
+            Progress.done(context, currentVersion(context))
         }
+    }
+
+    /** Tek bildirim, aşama aşama: indiriliyor (ilerleme çubuğu) → kuruluyor → onay / bitti / hata */
+    object Progress {
+        private const val ID = 7
+        private const val CH_PROGRESS = "update_progress"
+
+        private fun nm(c: Context): NotificationManager {
+            val nm = c.getSystemService(NotificationManager::class.java)
+            if (nm.getNotificationChannel(CH_PROGRESS) == null) {
+                nm.createNotificationChannel(NotificationChannel(CH_PROGRESS, L("Update progress", "Güncelleme ilerlemesi"), NotificationManager.IMPORTANCE_LOW))
+                nm.createNotificationChannel(NotificationChannel(CHANNEL, L("Updates", "Güncellemeler"), NotificationManager.IMPORTANCE_DEFAULT))
+            }
+            return nm
+        }
+
+        private fun openApp(c: Context): PendingIntent? = c.packageManager.getLaunchIntentForPackage(c.packageName)?.let {
+            PendingIntent.getActivity(c, 8, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        }
+
+        private fun post(c: Context, b: android.app.Notification.Builder) {
+            try { nm(c).notify(ID, b.build()) } catch (_: Throwable) {}   // bildirim izni yoksa sessizce geç
+        }
+
+        fun show(c: Context, version: String, done: Long, total: Long) {
+            val pct = if (total > 0) (done * 100 / total).toInt() else 0
+            val mb = { b: Long -> "%.1f MB".format(b / 1_048_576.0) }
+            post(c, android.app.Notification.Builder(c, CH_PROGRESS)
+                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setContentTitle(L("Downloading WaveCard $version", "WaveCard $version indiriliyor"))
+                .setContentText(if (total > 0) "${mb(done)} / ${mb(total)} · %$pct" else mb(done))
+                .setProgress(100, pct, total <= 0)
+                .setOngoing(true).setOnlyAlertOnce(true).setContentIntent(openApp(c)))
+        }
+
+        fun installing(c: Context, version: String) = post(c, android.app.Notification.Builder(c, CH_PROGRESS)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle(L("Installing WaveCard $version…", "WaveCard $version kuruluyor…"))
+            .setProgress(0, 0, true).setOngoing(true).setOnlyAlertOnce(true))
+
+        fun confirm(c: Context, confirm: Intent) = post(c, android.app.Notification.Builder(c, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle(L("WaveCard update ready", "WaveCard güncellemesi hazır"))
+            .setContentText(L("Tap to install", "Kurmak için dokun"))
+            .setContentIntent(PendingIntent.getActivity(c, 7, confirm, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .setAutoCancel(true))
+
+        fun done(c: Context, version: String) = post(c, android.app.Notification.Builder(c, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle(L("WaveCard updated ✓", "WaveCard güncellendi ✓"))
+            .setContentText(L("Version $version is installed", "$version sürümü kuruldu"))
+            .setContentIntent(openApp(c)).setAutoCancel(true))
+
+        fun failed(c: Context, why: String) = post(c, android.app.Notification.Builder(c, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle(L("WaveCard update failed", "WaveCard güncellenemedi"))
+            .setContentText(why).setContentIntent(openApp(c)).setAutoCancel(true))
+
+        fun cancel(c: Context) { try { nm(c).cancel(ID) } catch (_: Throwable) {} }
     }
 }

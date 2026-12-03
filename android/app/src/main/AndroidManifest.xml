@@ -61,6 +61,14 @@
         <receiver
             android:name=".core.Updater$InstallResultReceiver"
             android:exported="false" />
+        <!-- Güncellemeden sonra "güncellendi" bildirimi -->
+        <receiver
+            android:name=".core.Updater$UpdatedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Çalan şarkı + kontroller (MediaSessionManager.getActiveSessions bunu ister) -->
         <service

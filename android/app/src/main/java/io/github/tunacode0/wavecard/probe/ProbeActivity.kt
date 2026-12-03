@@ -315,6 +315,14 @@ private fun UpdatesSection() {
                 auto.value = it; prefs.edit().putBoolean(U.PREF_AUTO, it).apply()
             })
         }
+        val notifOk = Build.VERSION.SDK_INT < 33 ||
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (!notifOk) {
+            Text("İndirme ilerlemesini bildirimde görmek için bildirim izni ver.", color = Color.Gray, fontSize = 13.sp)
+            OutlinedButton(onClick = {
+                (context as? android.app.Activity)?.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 3)
+            }) { Text("Bildirim izni") }
+        }
         if (!canInstall) {
             Text("Güncellemeleri kurabilmesi için WaveCard'a \"Bilinmeyen uygulamaları yükle\" izni ver.", color = Color.Gray, fontSize = 13.sp)
             OutlinedButton(onClick = {

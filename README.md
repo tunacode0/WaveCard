@@ -72,6 +72,8 @@ The same card on Android, growing out of your phone's camera hole like a dynamic
 
 Download **WaveCard-Android-x.y.z.apk** from the [Android releases](https://github.com/tunacode0/WaveCard/releases?q=android&expanded=true), install it (allow installing from your browser/file manager), then grant the permissions on the first screen: notification access (what's playing), accessibility › WaveCard Island (to draw over the status bar; it only draws, it doesn't read the screen) and optionally the microphone (real waves from the playing audio; nothing is recorded). Android 10 or later.
 
+**If Google Play Protect blocks the install:** Play Protect's fraud protection stops apps installed from a browser, messaging app or file manager when they ask for notification access or accessibility — WaveCard needs both for the island. Options: tap *More details › Install anyway* if it's offered; install from a computer with `adb install`; or, at your own discretion, pause *Scan apps with Play Protect* in Play Store › Play Protect › ⚙ just for the install and turn it back on afterwards. After the first install WaveCard updates itself, with download progress shown in a notification.
+
 ## Requirements
 
 - macOS 14.2 or later (uses Core Audio process taps)
