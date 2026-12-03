@@ -37,7 +37,7 @@ final class StudioState: ObservableObject {
     @Published private(set) var redoStacks: [String: [ThemeSpec]] = [:]
     @Published var comparing = false
     @Published var backdrop: StageBackdrop = .dark
-    @Published var demoEnabled = true { didSet { onDemoChange?(demoEnabled) } }
+    @Published var demoEnabled = false { didSet { onDemoChange?(demoEnabled) } }
     @Published var toast: String?
 
     var onDemoChange: ((Bool) -> Void)?
