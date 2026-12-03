@@ -50,12 +50,23 @@ class NowPlaying(private val context: Context) {
     val durationMs get() = controller?.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.takeIf { it > 0 } ?: 0L
     val canSeek get() = durationMs > 0 && ((controller?.playbackState?.actions ?: 0L) and PlaybackState.ACTION_SEEK_TO) != 0L
 
+    /** İleri/geri sarma isteği: müzik uygulaması yeni konumu bildirene kadar tutamak hedefte kalsın */
+    private var seekTarget = -1L
+    private var seekAt = 0L
+
     /** Şu anki konum (ms), son güncellemeden bu yana geçen süreyle */
     fun positionMs(): Long {
         val st = controller?.playbackState ?: return 0
+        val now = SystemClock.elapsedRealtime()
         var p = st.position
         if (st.state == PlaybackState.STATE_PLAYING && st.lastPositionUpdateTime > 0) {
-            p += ((SystemClock.elapsedRealtime() - st.lastPositionUpdateTime) * st.playbackSpeed).toLong()
+            p += ((now - st.lastPositionUpdateTime) * st.playbackSpeed).toLong()
+        }
+        if (seekTarget >= 0) {
+            // Uygulama sarmayı ~0,2 sn sonra bildirir; o arada eski konuma "ışınlanmasın" (Mac'teki ignorePositionUntil)
+            val elapsed = now - seekAt
+            val predicted = seekTarget + if (st.state == PlaybackState.STATE_PLAYING) elapsed else 0L
+            if (kotlin.math.abs(p - predicted) < 1200 || elapsed > 2500) seekTarget = -1 else p = predicted
         }
         val d = durationMs
         return if (d > 0) p.coerceIn(0, d) else p.coerceAtLeast(0)
@@ -92,6 +103,7 @@ class NowPlaying(private val context: Context) {
             return
         }
         trackKey = key
+        seekTarget = -1
         title = t.ifEmpty { L("Unknown track", "Bilinmeyen parça") }
         artist = a
         if (packageName != c.packageName) {
@@ -139,7 +151,11 @@ class NowPlaying(private val context: Context) {
     fun playPause() { val c = controller ?: return; if (isPlaying) c.transportControls.pause() else c.transportControls.play() }
     fun next() { controller?.transportControls?.skipToNext() }
     fun previous() { controller?.transportControls?.skipToPrevious() }
-    fun seekTo(ms: Long) { controller?.transportControls?.seekTo(ms) }
+    fun seekTo(ms: Long) {
+        val c = controller ?: return
+        seekTarget = ms; seekAt = SystemClock.elapsedRealtime()
+        c.transportControls.seekTo(ms)
+    }
 
     /** Müzik uygulamasını öne getir */
     fun openApp() {
