@@ -1,0 +1,172 @@
+package io.github.tunacode0.wavecard.island
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.Drawable
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.PlaybackState
+import android.os.SystemClock
+import io.github.tunacode0.wavecard.core.L
+import io.github.tunacode0.wavecard.core.Palette
+import io.github.tunacode0.wavecard.core.Rgb
+import io.github.tunacode0.wavecard.probe.ProbeState
+import java.util.concurrent.Executors
+
+/**
+ * Çalan şarkının kart için gereken her şeyi (Mac'teki NowPlaying karşılığı).
+ * Kaynak: bildirim dinleyicinin bulduğu en önemli medya oturumu.
+ */
+class NowPlaying(private val context: Context) {
+    var controller: MediaController? = null
+        private set
+    var title = ""; private set
+    var artist = ""; private set
+    var sourceName = ""; private set
+    var packageName = ""; private set
+    var artwork: Bitmap? = null; private set
+    var blurredArt: Bitmap? = null; private set
+    var appGlyph: Bitmap? = null; private set
+    var palette: List<Rgb> = Palette.fallback; private set
+    var outputLabel = L("This phone", "Bu telefon"); private set
+    /** Kapak/şarkı değişince artar (geçiş animasyonu için) */
+    var trackVersion = 0; private set
+    var trackChangedAt = 0.0; private set
+
+    /** Palet hazır olunca (arka planda hesaplanır) */
+    var onPalette: ((List<Rgb>) -> Unit)? = null
+
+    private var trackKey = ""
+    private val worker = Executors.newSingleThreadExecutor()
+    private val glyphCache = HashMap<String, Bitmap?>()
+
+    val hasSession get() = controller != null
+    val isPlaying get() = controller?.playbackState?.state == PlaybackState.STATE_PLAYING
+    val durationMs get() = controller?.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.takeIf { it > 0 } ?: 0L
+    val canSeek get() = durationMs > 0 && ((controller?.playbackState?.actions ?: 0L) and PlaybackState.ACTION_SEEK_TO) != 0L
+
+    /** Şu anki konum (ms), son güncellemeden bu yana geçen süreyle */
+    fun positionMs(): Long {
+        val st = controller?.playbackState ?: return 0
+        var p = st.position
+        if (st.state == PlaybackState.STATE_PLAYING && st.lastPositionUpdateTime > 0) {
+            p += ((SystemClock.elapsedRealtime() - st.lastPositionUpdateTime) * st.playbackSpeed).toLong()
+        }
+        val d = durationMs
+        return if (d > 0) p.coerceIn(0, d) else p.coerceAtLeast(0)
+    }
+
+    /** Her karede çağrılabilir: değişiklik yoksa iş yapmaz */
+    fun refresh(now: Double) {
+        val c = ProbeState.topController
+        controller = c
+        if (c == null) {
+            if (trackKey != "none") {
+                trackKey = "none"; title = L("Nothing playing", "Çalan bir şey yok"); artist = ""; sourceName = "WaveCard"
+                packageName = ""; artwork = null; blurredArt = null; appGlyph = null; trackVersion++; trackChangedAt = now
+                setPalette(Palette.fallback)
+            }
+            return
+        }
+        val md = c.metadata
+        val t = md?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty()
+        val a = md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST).orEmpty()
+        val key = "${c.packageName}|$t|$a"
+        if (key == trackKey) return
+        trackKey = key
+        title = t.ifEmpty { L("Unknown track", "Bilinmeyen parça") }
+        artist = a
+        if (packageName != c.packageName) {
+            packageName = c.packageName
+            sourceName = appLabel(c.packageName)
+            appGlyph = glyphCache.getOrPut(c.packageName) { monoGlyph(c.packageName) }
+        }
+        val art = md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            ?: md?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+        artwork = art?.let { scaled(it, 512) }
+        blurredArt = artwork?.let { blurCheap(it) }
+        trackVersion++
+        trackChangedAt = now
+        val forKey = key
+        val image = artwork
+        worker.execute {
+            val pal = image?.let { runCatching { Palette.extract(it) }.getOrNull() } ?: Palette.forTrack("$t|$a")
+            if (trackKey == forKey) setPalette(pal)
+        }
+        refreshOutput()
+    }
+
+    private fun setPalette(p: List<Rgb>) {
+        palette = p
+        onPalette?.invoke(p)
+    }
+
+    // MARK: kontroller
+
+    fun playPause() { val c = controller ?: return; if (isPlaying) c.transportControls.pause() else c.transportControls.play() }
+    fun next() { controller?.transportControls?.skipToNext() }
+    fun previous() { controller?.transportControls?.skipToPrevious() }
+    fun seekTo(ms: Long) { controller?.transportControls?.seekTo(ms) }
+
+    /** Müzik uygulamasını öne getir */
+    fun openApp() {
+        val pkg = packageName.ifEmpty { return }
+        val i = controller?.sessionActivity
+        try {
+            if (i != null) i.send() else context.packageManager.getLaunchIntentForPackage(pkg)?.let {
+                it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); context.startActivity(it)
+            }
+        } catch (_: Throwable) {}
+    }
+
+    /** Ses çıkışı: kulaklık/Bluetooth adı ya da "Bu telefon" (One UI'daki gibi) */
+    fun refreshOutput() {
+        val am = context.getSystemService(AudioManager::class.java)
+        val ext = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull {
+            it.type in setOf(
+                AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET,
+            ) || (android.os.Build.VERSION.SDK_INT >= 31 && it.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
+        }
+        outputLabel = ext?.productName?.toString()?.takeIf { it.isNotBlank() } ?: L("This phone", "Bu telefon")
+    }
+
+    private fun appLabel(pkg: String): String = try {
+        val pm = context.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+    } catch (_: Throwable) { pkg.substringAfterLast('.') .replaceFirstChar { it.uppercase() } }
+
+    /** Uygulama simgesinden beyaz tek renkli glif (Mac'teki AppGlyph ile aynı parlaklık → saydamlık) */
+    private fun monoGlyph(pkg: String): Bitmap? = try {
+        val d: Drawable = context.packageManager.getApplicationIcon(pkg)
+        val n = 96
+        val bmp = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+        d.setBounds(0, 0, n, n); d.draw(Canvas(bmp))
+        val px = IntArray(n * n); bmp.getPixels(px, 0, n, 0, 0, n, n)
+        for (i in px.indices) {
+            val c = px[i]; val al = Color.alpha(c) / 255.0
+            val lum = (0.2126 * Color.red(c) + 0.7152 * Color.green(c) + 0.0722 * Color.blue(c)) / 255 * al
+            val a = ((lum * 4 - 1.2).coerceIn(0.0, 1.0) * 255).toInt()
+            px[i] = Color.argb(a, 255, 255, 255)
+        }
+        bmp.setPixels(px, 0, n, 0, 0, n, n)
+        bmp
+    } catch (_: Throwable) { null }
+
+    private fun scaled(b: Bitmap, max: Int): Bitmap {
+        val s = max.toFloat() / maxOf(b.width, b.height)
+        return if (s >= 1f) b else Bitmap.createScaledBitmap(b, (b.width * s).toInt(), (b.height * s).toInt(), true)
+    }
+
+    /** Ucuz bulanıklık: çok küçült, filtreli büyüt (iki kez) */
+    private fun blurCheap(b: Bitmap): Bitmap {
+        val tiny = Bitmap.createScaledBitmap(b, 12, 12, true)
+        val mid = Bitmap.createScaledBitmap(tiny, 48, 48, true)
+        return Bitmap.createScaledBitmap(mid, 192, 192, true)
+    }
+}

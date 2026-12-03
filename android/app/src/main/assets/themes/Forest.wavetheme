@@ -1,0 +1,93 @@
+{
+  "background" : "gradient",
+  "backgroundBlur" : 18,
+  "backgroundColor1" : [
+    0.06,
+    0.18,
+    0.09
+  ],
+  "backgroundColor2" : [
+    0.02,
+    0.05,
+    0.03
+  ],
+  "backgroundDim" : 0,
+  "borderOpacity" : 0.1,
+  "buttonShape" : "plain",
+  "cardScale" : "small",
+  "cornerRadius" : 28,
+  "flowDirection" : "still",
+  "flowSpeed" : 0.8,
+  "fontStyle" : "serif",
+  "ghostWaves" : true,
+  "glow" : 0.6,
+  "grain" : 0.6,
+  "id" : "forest",
+  "layout" : "wave",
+  "lineWidth" : 1,
+  "name" : "Forest",
+  "shadow" : 0.55,
+  "showAdd" : false,
+  "showAppLogo" : true,
+  "showArtist" : true,
+  "showLegend" : false,
+  "showOutput" : false,
+  "showShuffle" : false,
+  "thumbColor" : {
+    "custom" : {
+      "_0" : [
+        0.95,
+        0.85,
+        0.45
+      ]
+    }
+  },
+  "thumbRing" : 1,
+  "thumbSize" : 1,
+  "visibleWaves" : [
+    true,
+    true,
+    true,
+    true
+  ],
+  "waveColors" : [
+    {
+      "custom" : {
+        "_0" : [
+          0.55,
+          0.85,
+          0.35
+        ]
+      }
+    },
+    {
+      "custom" : {
+        "_0" : [
+          0.3,
+          0.75,
+          0.5
+        ]
+      }
+    },
+    {
+      "custom" : {
+        "_0" : [
+          0.95,
+          0.85,
+          0.45
+        ]
+      }
+    },
+    {
+      "custom" : {
+        "_0" : [
+          0.2,
+          0.55,
+          0.4
+        ]
+      }
+    }
+  ],
+  "waveHeight" : 1,
+  "waveStyle" : "line"
+}

@@ -8,7 +8,7 @@ Durum: ✅ var · ⏳ planlandı (port bekliyor) · ➖ bu platformda karşılı
 Ürünler:
 - **Mac** (referans): menü çubuğu kartı — `WaveCard/` (SwiftUI)
 - **Windows**: aynı kart, sistem tepsisinden — C# + WinUI 3 + Win2D (henüz başlamadı)
-- **Android**: Samsung Music benzeri müzik oynatıcı; şimdi çalıyor ekranı + mini oynatıcı kart tasarımında —
+- **Android**: tek uygulama **WaveCard** = **Ada** (kamera deliğinden açılan dalgalı ada, her müzik uygulamasıyla) + **Çalar** (Samsung Music benzeri). Plan: [android/PLAN.md](android/PLAN.md). Eski not: şimdi çalıyor ekranı + mini oynatıcı kart tasarımında —
   Kotlin + Jetpack Compose + Media3 (henüz başlamadı). Sistem medya bildirimini uygulama çizemez
   (Android 13+); Samsung One UI 9'da sistem zaten dalgalı oynatıcıyı gösterir.
 

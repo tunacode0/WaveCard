@@ -1,0 +1,82 @@
+package io.github.tunacode0.wavecard.probe
+
+import android.content.ComponentName
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
+import android.service.notification.NotificationListenerService
+
+/**
+ * Bildirim erişimi verilince bağlanır; çalan tüm medya oturumlarını (Spotify, YouTube, …)
+ * saniyede bir okur. Bildirim içeriklerine bakmaz — yalnızca medya oturumu listesi için gerekir.
+ */
+class ProbeMediaListener : NotificationListenerService() {
+    private val handler = Handler(Looper.getMainLooper())
+    private var manager: MediaSessionManager? = null
+
+    private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { list ->
+        ProbeState.log("Medya oturumları değişti: ${list?.joinToString { it.packageName } ?: "-"}")
+        refresh()
+    }
+
+    private val tick = object : Runnable {
+        override fun run() {
+            refresh()
+            handler.postDelayed(this, 1000)
+        }
+    }
+
+    override fun onListenerConnected() {
+        ProbeState.listenerConnected.value = true
+        ProbeState.log("Bildirim dinleyici bağlandı")
+        val m = getSystemService(MediaSessionManager::class.java)
+        manager = m
+        val me = ComponentName(this, ProbeMediaListener::class.java)
+        try {
+            m.addOnActiveSessionsChangedListener(sessionsChanged, me)
+        } catch (e: SecurityException) {
+            ProbeState.log("Oturum dinleme reddedildi: ${e.message}")
+        }
+        handler.post(tick)
+    }
+
+    override fun onListenerDisconnected() {
+        ProbeState.listenerConnected.value = false
+        ProbeState.log("Bildirim dinleyici ayrıldı")
+        handler.removeCallbacks(tick)
+        manager?.removeOnActiveSessionsChangedListener(sessionsChanged)
+    }
+
+    private fun refresh() {
+        val m = manager ?: return
+        val controllers: List<MediaController> = try {
+            m.getActiveSessions(ComponentName(this, ProbeMediaListener::class.java))
+        } catch (e: SecurityException) {
+            emptyList()
+        }
+        ProbeState.topController = controllers.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+            ?: controllers.firstOrNull()
+        ProbeState.sessions.value = controllers.map { c ->
+            val md = c.metadata
+            val st = c.playbackState
+            SessionInfo(
+                pkg = c.packageName,
+                title = md?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "?",
+                artist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: "",
+                state = when (st?.state) {
+                    PlaybackState.STATE_PLAYING -> "çalıyor"
+                    PlaybackState.STATE_PAUSED -> "duraklatıldı"
+                    PlaybackState.STATE_BUFFERING -> "yükleniyor"
+                    PlaybackState.STATE_STOPPED -> "durdu"
+                    null -> "-"
+                    else -> "durum ${st.state}"
+                },
+                positionMs = st?.position ?: 0,
+                durationMs = md?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0,
+            )
+        }
+    }
+}

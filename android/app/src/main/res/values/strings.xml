@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">WaveCard</string>
+    <string name="island_service_label">WaveCard Island</string>
+    <string name="island_service_description">Draws the WaveCard music island around the camera cutout. It only draws on screen: it does not read screen content or perform any actions.</string>
+</resources>
