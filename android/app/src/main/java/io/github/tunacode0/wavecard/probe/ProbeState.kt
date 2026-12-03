@@ -41,6 +41,11 @@ object ProbeState {
     /** Tema listesi değişti (içe aktarma/silme) */
     val themesVersion = MutableStateFlow(0)
 
+    /** README ekran görüntüsü modu (yalnızca adb ile) */
+    @Volatile var demo: DemoTrack? = null
+    @Volatile var openIsland: (() -> Unit)? = null
+    @Volatile var closeIsland: (() -> Unit)? = null
+
     /** En önemli (ilk) medya oturumu: ada bunu kontrol eder */
     @Volatile var topController: MediaController? = null
 

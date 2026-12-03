@@ -45,9 +45,9 @@ class NowPlaying(private val context: Context) {
     private val worker = Executors.newSingleThreadExecutor()
     private val glyphCache = HashMap<String, Bitmap?>()
 
-    val hasSession get() = controller != null
-    val isPlaying get() = controller?.playbackState?.state == PlaybackState.STATE_PLAYING
-    val durationMs get() = controller?.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.takeIf { it > 0 } ?: 0L
+    val hasSession get() = controller != null || ProbeState.demo != null
+    val isPlaying get() = ProbeState.demo != null || controller?.playbackState?.state == PlaybackState.STATE_PLAYING
+    val durationMs get() = ProbeState.demo?.durationMs ?: controller?.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.takeIf { it > 0 } ?: 0L
     val canSeek get() = durationMs > 0 && ((controller?.playbackState?.actions ?: 0L) and PlaybackState.ACTION_SEEK_TO) != 0L
 
     /** İleri/geri sarma isteği: müzik uygulaması yeni konumu bildirene kadar tutamak hedefte kalsın */
@@ -56,6 +56,7 @@ class NowPlaying(private val context: Context) {
 
     /** Şu anki konum (ms), son güncellemeden bu yana geçen süreyle */
     fun positionMs(): Long {
+        ProbeState.demo?.let { return it.startPos + (SystemClock.elapsedRealtime() - it.startedAt) }
         val st = controller?.playbackState ?: return 0
         val now = SystemClock.elapsedRealtime()
         var p = st.position
@@ -74,6 +75,16 @@ class NowPlaying(private val context: Context) {
 
     /** Her karede çağrılabilir: değişiklik yoksa iş yapmaz */
     fun refresh(now: Double) {
+        ProbeState.demo?.let { d ->
+            val key = "demo|${d.title}"
+            if (trackKey != key) {
+                trackKey = key; title = d.title; artist = d.artist; sourceName = L("Music", "Müzik"); packageName = ""
+                appGlyph = null; trackChangedAt = now
+                refreshOutput()
+                setArtwork(d.art, key, d.title, d.artist)
+            }
+            return
+        }
         val c = ProbeState.topController
         controller = c
         if (c == null) {

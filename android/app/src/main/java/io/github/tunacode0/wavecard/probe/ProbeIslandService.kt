@@ -184,6 +184,11 @@ class IslandView(
 
     private fun now() = SystemClock.uptimeMillis() / 1000.0
 
+    init {
+        ProbeState.openIsland = { post { if (isOpen) close(silent = true); postDelayed({ open() }, 650) } }
+        ProbeState.closeIsland = { post { close(silent = true) } }
+    }
+
     private val frame = object : Choreographer.FrameCallback {
         override fun doFrame(nanos: Long) {
             if (phase == Phase.Hidden) return

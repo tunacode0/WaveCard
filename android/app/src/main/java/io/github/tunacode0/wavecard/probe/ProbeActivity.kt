@@ -94,6 +94,17 @@ class ProbeActivity : ComponentActivity() {
     /** Dosya yöneticisi/Telegram vb. "Birlikte aç" ya da "Paylaş" ile gelen tema */
     private fun handleIncoming(i: Intent?) {
         i ?: return
+        // README ekran görüntüsü modu (adb)
+        if (i.getBooleanExtra("demo_off", false)) {
+            ProbeState.closeIsland?.invoke(); ProbeState.demo = null; io.github.tunacode0.wavecard.core.Lang.forceEnglish = false; return
+        }
+        i.getStringExtra("demo_theme")?.let { theme ->
+            io.github.tunacode0.wavecard.core.Lang.forceEnglish = i.getBooleanExtra("demo_english", true)
+            getSharedPreferences("wavecard", MODE_PRIVATE).edit().putString("theme", theme).apply()
+            ProbeState.demo = DemoShots.track(i.getIntExtra("demo_track", 0))
+            ProbeState.openIsland?.invoke()
+            return
+        }
         when (i.action) {
             Intent.ACTION_VIEW -> i.data?.let { importThemeFrom(this, it) }
             Intent.ACTION_SEND -> {

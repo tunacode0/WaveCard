@@ -231,4 +231,9 @@ data class ThemeSpec(
 }
 
 /** Sistem dili Türkçeyse Türkçe, değilse İngilizce (Mac'teki L ile aynı kullanım) */
-fun L(en: String, tr: String): String = if (java.util.Locale.getDefault().language == "tr") tr else en
+fun L(en: String, tr: String): String = if (!Lang.forceEnglish && java.util.Locale.getDefault().language == "tr") tr else en
+
+object Lang {
+    /** README ekran görüntüleri İngilizce olsun diye (yalnızca adb ile açılan görüntü modunda) */
+    @Volatile var forceEnglish = false
+}
