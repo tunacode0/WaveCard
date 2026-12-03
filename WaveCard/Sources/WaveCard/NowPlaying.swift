@@ -257,7 +257,12 @@ final class NowPlaying: ObservableObject {
             case "next track": js = YouTubeBridge.nextJS
             default: js = YouTubeBridge.previousJS
             }
-            if command == "playpause" { isPlaying.toggle() }   // anında geri bildirim
+            if command == "playpause" {
+                // Anında geri bildirim; konumu önce sabitle ki tutamak geriye sıçramasın
+                position = livePosition(at: Date())
+                positionDate = Date()
+                isPlaying.toggle()
+            }
             queue.async { [weak self] in
                 _ = self?.run(YouTubeBridge.commandScript(js, target: yt))
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self?.poll() }
@@ -483,23 +488,30 @@ final class NowPlaying: ObservableObject {
         let isNewTrack = key != currentTrackKey
         if isNewTrack { metaTitle = nil; metaArtist = nil }
 
-        source = snap.source
+        // Yalnızca değişen değerleri yaz: @Published her atamada kartı yeniden çizdirir
+        if source != snap.source { source = snap.source }
         youtubeTarget = snap.youtube
         if isYouTubeMusic != snap.isYouTubeMusic { isYouTubeMusic = snap.isYouTubeMusic }
         let needsJS = (snap.source == .youtube && !snap.youtubeJS) ? snap.youtube?.browser : nil
         if youtubeNeedsJS != needsJS { youtubeNeedsJS = needsJS }
-        title = metaTitle ?? (snap.title.isEmpty ? L("Unknown track", "Bilinmeyen parça") : snap.title)
-        artist = metaArtist ?? (snap.source == .vlc && snap.artist.isEmpty ? "VLC" : snap.artist)
-        duration = snap.duration
-        isPlaying = snap.playing
-        shuffleOn = snap.shuffle
-        favorite = snap.favorite
+        let newTitle = metaTitle ?? (snap.title.isEmpty ? L("Unknown track", "Bilinmeyen parça") : snap.title)
+        if title != newTitle { title = newTitle }
+        let newArtist = metaArtist ?? (snap.source == .vlc && snap.artist.isEmpty ? "VLC" : snap.artist)
+        if artist != newArtist { artist = newArtist }
+        if duration != snap.duration { duration = snap.duration }
+        if isPlaying != snap.playing { isPlaying = snap.playing }
+        if shuffleOn != snap.shuffle { shuffleOn = snap.shuffle }
+        if favorite != snap.favorite { favorite = snap.favorite }
         if Date() >= ignoreVolumeUntil, volume != snap.volume { volume = snap.volume }
         let uri = snap.source == .spotify ? snap.id : ""
         if trackURI != uri { trackURI = uri }
         if isNewTrack || Date() >= ignorePositionUntil {
-            position = snap.position
-            positionDate = Date()
+            // Tahmin zaten doğruysa dokunma: gereksiz yeniden çizim ve tutamakta mikro titreme olmasın
+            let drift = abs(livePosition(at: Date()) - snap.position)
+            if isNewTrack || drift > 0.35 {
+                position = snap.position
+                positionDate = Date()
+            }
         }
 
         guard isNewTrack else { return }

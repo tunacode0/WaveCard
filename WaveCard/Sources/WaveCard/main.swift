@@ -558,13 +558,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Boşluk = oynat/duraklat · ←/→ = 10 sn geri/ileri · ↑/↓ = ses
     private func setupKeyMonitor() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, self.isOpen else { return event }
+            // Yalnızca kartın kendi tuşları: Ayarlar / Stüdyo / ilk açılış penceresindeki Esc ve Boşluk
+            // o pencerelere kalsın (ör. kısayol kaydını Esc ile iptal etmek kartı kapatmasın)
+            guard let self, self.isOpen, event.window === self.panel else { return event }
             if event.keyCode == 53 {   // Esc: önce liste, sonra kart
                 if self.pres.listShown { self.closePlaylist() } else { self.close() }
                 return nil
             }
-            guard event.window === self.panel,
-                  event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
+            guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
             switch event.keyCode {
             case 49: self.nowPlaying.playPause()                 // Boşluk
             case 123: self.nowPlaying.seek(by: -10)              // ←
