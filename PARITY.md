@@ -20,6 +20,7 @@ Durum: ✅ var · ⏳ planlandı (port bekliyor) · ➖ bu platformda karşılı
 | Sürüm numarası ortak (MAJOR.MINOR.PATCH; büyük → 1.1.0, küçük → 1.0.x) | ✅ | ⏳ | ⏳ |
 | Tema Stüdyosu demo ritmi varsayılan **kapalı** (1.0.1) | ✅ | ⏳ | ⏳ |
 | Tempo eşitleme (1.1.0): BPM sesten ölçülür (bas/tiz başlangıç zarfı, 256 örnek adım, ~6,5 sn öz-ilinti, 120 BPM ön kabulü, yarım tempo düzeltmesi); hız = BPM/120 (0,55–1,7), BPM yoksa 1; varsayılan açık, kapalıyken elle hız 25–200 %. Spotify audio-features 2024'ten beri kapalı | ✅ | ⏳ | ⏳ |
+| Listeden şarkı seçince kaynak uygulama öne gelmesin (1.1.3): Spotify Web API `PUT /me/player/play` (kapsam user-modify-playback-state), olmazsa yerel komut + uygulamayı geri gizle | ✅ | ⏳ | ⏳ |
 | İlk açılış sorusu: "Sistem açılınca başlasın mı?" — yalnızca bir kez, 5 sn kilitli, kapatılamaz (1.0.2) | ✅ | ⏳ | ➖ (Android'de karşılığı yok) |
 | Kapaktan palet (k-means), kapaksız şarkı paleti (FNV-1a) | ✅ | ⏳ | ⏳ |
 | Renk uyumu (Analog/Tamamlayıcı/Üçlü/Monokrom, kapağı takip eden) | ✅ | ⏳ | ⏳ |

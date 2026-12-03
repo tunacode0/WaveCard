@@ -18,6 +18,8 @@ enum SpotifyConfig {
         "playlist-read-private",
         "playlist-read-collaborative",
         "user-library-read",
+        // Listeden şarkı seçince Web API ile çal: Spotify penceresi öne gelmez
+        "user-modify-playback-state",
     ]
     static let dashboardURL = URL(string: "https://developer.spotify.com/dashboard")!
 }
@@ -82,6 +84,8 @@ struct SpotifyTokens: Codable {
     var access: String
     var refresh: String
     var expiresAt: Date
+    /// Verilen izinler (eski kayıtlarda yok → nil)
+    var scope: String?
 }
 
 // MARK: - Bağlantı
@@ -116,6 +120,10 @@ final class SpotifyAuth: ObservableObject {
     private let tokenLock = NSLock()
 
     var isConnected: Bool { if case .connected = status { return true } else { return false } }
+    /// Çalmayı Web API ile başlatma izni var mı (yoksa bir kez yeniden bağlanmak gerekir)
+    var canControlPlayback: Bool {
+        currentTokens()?.scope?.split(separator: " ").contains("user-modify-playback-state") ?? false
+    }
     private var trimmedClientID: String { clientID.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     init() {
@@ -219,7 +227,8 @@ final class SpotifyAuth: ObservableObject {
                 "refresh_token": current.refresh,
                 "client_id": trimmedClientID,
             ])
-            let t = try Self.tokens(from: json, previousRefresh: current.refresh)
+            var t = try Self.tokens(from: json, previousRefresh: current.refresh)
+            if t.scope == nil { t.scope = current.scope }
             store(t)
             return t.access
         } catch SpotifyError.auth(let message) {
@@ -355,7 +364,8 @@ final class SpotifyAuth: ObservableObject {
         guard let access = json["access_token"] as? String else { throw SpotifyError.auth(L("Couldn’t get an access token.", "Anahtar alınamadı.")) }
         let refresh = json["refresh_token"] as? String ?? previousRefresh ?? ""
         let expires = json["expires_in"] as? Double ?? Double(json["expires_in"] as? Int ?? 3600)
-        return SpotifyTokens(access: access, refresh: refresh, expiresAt: Date().addingTimeInterval(expires))
+        return SpotifyTokens(access: access, refresh: refresh, expiresAt: Date().addingTimeInterval(expires),
+                             scope: json["scope"] as? String)
     }
 
     // MARK: Yardımcılar

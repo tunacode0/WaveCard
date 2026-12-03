@@ -401,7 +401,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 enum AppInfo {
     static let creator = "Tuna Büyükpınar"
     static var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.2"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.3"
     }
 }
 
@@ -512,6 +512,17 @@ private struct SpotifySection: View {
                     Button(L("Connect", "Bağlan")) { auth.connect() }
                         .buttonStyle(.borderedProminent)
                         .disabled(auth.clientID.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            if auth.isConnected && !auth.canControlPlayback {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(.orange)
+                    Text(L("Reconnect once so tracks you pick from the list play without bringing Spotify to the front.",
+                           "Listeden seçtiğin şarkıların Spotify'ı öne getirmeden çalması için bir kez yeniden bağlan."))
+                        .font(.caption)
+                    Spacer()
+                    Button(L("Reconnect", "Yeniden Bağlan")) { auth.disconnect(); auth.connect() }
+                        .controlSize(.small)
                 }
             }
             TextField("Client ID", text: $auth.clientID, prompt: Text(L("Copy from the developer dashboard", "Geliştirici panelinden kopyala")))

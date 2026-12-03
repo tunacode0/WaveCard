@@ -196,8 +196,30 @@ final class NowPlaying: ObservableObject {
     }
     func next() { send("next track") }
 
-    /// Spotify'da bir şarkıyı, verilen listenin/albümün içinden çal (liste sırası korunur)
+    /// Web API ile çalma istendi: vurgu hemen geçsin, durum kısa süre sonra okunsun
+    func spotifyPlayRequested(uri: String) {
+        trackURI = uri
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.poll() }
+    }
+
+    /// Spotify'da bir şarkıyı, verilen listenin/albümün içinden çal (liste sırası korunur).
+    /// Spotify bu komutla penceresini öne getirir; önceden görünmüyorsa (küçültülmüş/gizli) tekrar gizlenir.
     func playSpotify(uri: String, context: String?) {
+        let spotify = NSRunningApplication.runningApplications(withBundleIdentifier: "com.spotify.client").first
+        let wasOutOfSight = spotify.map { $0.isHidden || !Self.hasVisibleWindow(pid: $0.processIdentifier) } ?? false
+        let front = NSWorkspace.shared.frontmostApplication
+        let wasActive = spotify?.isActive ?? false
+        if let spotify, !wasActive {
+            for delay in [0.35, 0.9, 1.6] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                    if wasOutOfSight, spotify.isActive || Self.hasVisibleWindow(pid: spotify.processIdentifier) {
+                        spotify.hide()   // küçültülmüş/gizliydi → yine görünmesin
+                    }
+                    // Odak, kullanıcının çalıştığı uygulamaya geri dönsün
+                    if spotify.isActive, let front, front != spotify, !front.isTerminated { front.activate() }
+                }
+            }
+        }
         let safe: (String) -> String = { $0.replacingOccurrences(of: "\"", with: "") }
         var script = "tell application \"Spotify\" to play track \"\(safe(uri))\""
         if let context, !context.isEmpty { script += " in context \"\(safe(context))\"" }
@@ -290,6 +312,15 @@ final class NowPlaying: ObservableObject {
             if Self.isRunning(.vlc), let s = self.readVLC() { candidates.append(s) }
             if let s = self.readYouTube() { candidates.append(s) }
             DispatchQueue.main.async { self.apply(self.choose(candidates)) }
+        }
+    }
+
+    /// Uygulamanın ekranda görünen normal bir penceresi var mı (izin gerektirmez: yalnızca sahip/katman)
+    static func hasVisibleWindow(pid: pid_t) -> Bool {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return false }
+        return list.contains {
+            ($0[kCGWindowOwnerPID as String] as? pid_t) == pid && ($0[kCGWindowLayer as String] as? Int) == 0
+                && (($0[kCGWindowBounds as String] as? [String: Any])?["Height"] as? Double ?? 0) > 100
         }
     }
 

@@ -60,6 +60,27 @@ final class SpotifyAPI {
         throw SpotifyError.notConnected
     }
 
+    /// Şarkıyı Web API ile çal (Spotify penceresine dokunmaz). Bağlam: liste/albüm URI'si ya da şarkı listesi.
+    func play(contextURI: String?, uris: [String]?, offsetURI: String) async throws {
+        guard let url = URL(string: "https://api.spotify.com/v1/me/player/play") else { return }
+        var body: [String: Any] = ["offset": ["uri": offsetURI]]
+        if let contextURI { body["context_uri"] = contextURI } else { body["uris"] = uris ?? [offsetURI] }
+        let payload = try JSONSerialization.data(withJSONObject: body)
+        for attempt in 0..<2 {
+            let token = try await auth.accessToken(forceRefresh: attempt == 1)
+            var req = URLRequest(url: url)
+            req.httpMethod = "PUT"
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = payload
+            let (_, resp) = try await URLSession.shared.data(for: req)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if (200..<300).contains(code) { return }
+            if code == 401 && attempt == 0 { continue }
+            throw SpotifyError.http(code, "")
+        }
+    }
+
     // MARK: Şu an çalan bağlam
 
     func loadCurrentContext() async throws -> PlaylistContent {
@@ -331,7 +352,24 @@ final class PlaylistStore: ObservableObject, @unchecked Sendable {
     }
 
     func play(_ row: SpotifyTrack) {
-        np.playSpotify(uri: row.uri, context: content?.contextURI)
+        let context = content?.contextURI
+        guard auth.canControlPlayback else {
+            np.playSpotify(uri: row.uri, context: context)
+            return
+        }
+        np.spotifyPlayRequested(uri: row.uri)
+        // Web API bağlam olarak yalnızca liste/albüm/sanatçı kabul eder; Beğenilenler için şarkı listesi gönderilir
+        let isCollection = context?.hasSuffix(":collection") ?? true
+        let uris = isCollection ? (content?.rows.map(\.uri)).map { Array($0.prefix(200)) } : nil
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await self.api.play(contextURI: isCollection ? nil : context, uris: uris, offsetURI: row.uri)
+            } catch {
+                // Etkin cihaz yok, Premium yok vb. → eski yol (Spotify'ı geri gizler)
+                await MainActor.run { self.np.playSpotify(uri: row.uri, context: context) }
+            }
+        }
     }
 
     func openInSpotify() {
