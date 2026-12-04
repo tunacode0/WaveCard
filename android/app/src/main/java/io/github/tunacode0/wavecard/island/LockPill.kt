@@ -177,18 +177,27 @@ class LockPillController(
         val d = dm.density
         val w = (dm.widthPixels * 0.62f).toInt()
         val pillH = (62 * d).toInt()
-        val v = LockPillView(context, pillH, 0, openIsland)
-        val p = WindowManager.LayoutParams(
-            w, pillH,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            y = (14 * d).toInt()
-        }
-        try { wm.addView(v, p); view = v; v.appear() } catch (_: Throwable) {}
+        val gap = (14 * d).toInt()
+        val v = LockPillView(context, pillH, gap, openIsland)
+        v.onWindowMode = { expanded -> if (view === v) runCatching { wm.updateViewLayout(v, pillParams(w, pillH, gap, expanded)) } }
+        try { wm.addView(v, pillParams(w, pillH, gap, expanded = true)); view = v; v.appear() } catch (_: Throwable) {}
+    }
+
+    /**
+     * Hap yerindeyken pencere tam hap boyundadır (alt kenardan [gap] yukarıda). Girişte hap ekranın altından yükselir,
+     * çıkışta oraya batar: o sırada pencere alt kenara kadar uzar ve dokunmaları sisteme geçirir (alttan kaydırma
+     * jesti engellenmez).
+     */
+    private fun pillParams(w: Int, pillH: Int, gap: Int, expanded: Boolean) = WindowManager.LayoutParams(
+        w, if (expanded) pillH + gap else pillH,
+        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
+            (if (expanded) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0),
+        PixelFormat.TRANSLUCENT,
+    ).apply {
+        gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        y = if (expanded) 0 else gap
     }
 
     private fun hide(animated: Boolean, cardAnimated: Boolean = true) {
@@ -212,7 +221,8 @@ class LockPillController(
 class LockPillView(
     context: Context,
     private val pillH: Int,
-    private val waveRoom: Int,
+    /** Hap ile ekranın alt kenarı arasındaki boşluk: giriş/çıkışta hap bu kenarın altından yükselir / oraya batar */
+    private val bottomGap: Int,
     private val openIsland: OpenFromPill,
 ) : View(context) {
     private val d = resources.displayMetrics.density
@@ -266,8 +276,9 @@ class LockPillView(
     }
 
     /**
-     * Apple tarzı çıkış (kilit açıldı / kilit ekranının üstüne uygulama geldi): hap hafifçe küçülür, bulanıklaşır
-     * ve söner. Kart açıksa önce kart kapanır ([cardAnimated]: hapın içine geri girerek; değilse hemen).
+     * Apple tarzı çıkış (kilit açıldı / kilit ekranının üstüne uygulama geldi): hap oranı hiç değişmeden düzgünce
+     * küçülerek ekranın altına batar — girişin tam tersi yoldan (WWDC18 "Designing Fluid Interfaces": giren/çıkan
+     * öğe simetrik yol izler). Kart açıksa önce kart kapanır ([cardAnimated]: hapın içine geri girerek; değilse hemen).
      */
     private var dismissing = false
     private var exiting = false
@@ -283,11 +294,28 @@ class LockPillView(
         if (cardOpen && closer != null) closer(cardAnimated) else startExit()
     }
 
-    /** Çıkış süresi (geliştirme: adb ağır çekimiyle uzar) */
-    private val exitS get() = EXIT_S * io.github.tunacode0.wavecard.probe.ProbeState.animScale
+    /** Pencere kipi: true = alt kenara kadar uzun ve dokunulmaz (giriş/çıkış) · false = hap boyunda */
+    var onWindowMode: ((Boolean) -> Unit)? = null
+    private var expanded = true
+    private fun setExpanded(b: Boolean) { if (expanded != b) { expanded = b; onWindowMode?.invoke(b) } }
+
+    /** Geliştirme: adb ağır çekimi */
+    private val slow get() = io.github.tunacode0.wavecard.probe.ProbeState.animScale
+    private val travel get() = (pillH + bottomGap) * 1.06f
+
+    /**
+     * Hapın gizlilik oranı 0 (yerinde) … 1 (ekranın altında). Giriş ve çıkış Apple'ın sıçramasız yayıyla
+     * (WWDC23 "Animate with springs": bounce 0 = kritik sönümlü; dokunma/kilit açma momentum taşımaz → sekme yok).
+     */
+    private fun hiddenAt(t: Double): Float {
+        val a = 1 - smoothSpring(t - appearAt, APPEAR_D * slow)
+        val e = if (exiting) smoothSpring(t - exitAt, EXIT_D * slow) else 0.0
+        return (a + e).coerceIn(0.0, 1.0).toFloat()
+    }
 
     private fun startExit() {
         io.github.tunacode0.wavecard.probe.ProbeState.log("Hap çıkış animasyonu")
+        setExpanded(true)   // alt kenara kadar uzan, dokunmaları sisteme bırak
         exiting = true; exitAt = now()
         resumeFrames()
     }
@@ -310,24 +338,24 @@ class LockPillView(
     }
 
     private var blurOn = false
-    /** Giriş ve çıkışta bulanıklık (Android 12+, yavaş telefonda yok): bulanıktan nete / netten bulanığa */
+    /** Giriş/çıkışta dikey hareket bulanıklığı: hızı oranında (1/180 sn deklanşör), yavaşlarken netleşir (Android 12+, yavaş telefonda yok) */
     private fun updateBlur(t: Double) {
         if (Build.VERSION.SDK_INT < 31) return
-        val r = when {
-            io.github.tunacode0.wavecard.probe.FramePacer.deviceSlow -> 0f
-            exiting -> (EXIT_BLUR * d * smooth01((t - exitAt) / exitS)).toFloat()
-            t - appearAt < 0.3 -> (ENTER_BLUR * d * (1 - smooth01((t - appearAt) / 0.26))).toFloat()
-            else -> 0f
+        val moving = exiting || t - appearAt < APPEAR_D * slow * 1.2
+        val r = if (!moving || io.github.tunacode0.wavecard.probe.FramePacer.deviceSlow) 0f else {
+            val dt = 0.008
+            val speed = kotlin.math.abs(hiddenAt(t) - hiddenAt(t - dt)) / dt.toFloat() * travel   // px/sn
+            (speed / 180f).coerceAtMost(8 * d)
         }
-        if (r > 0.5f) {
-            setRenderEffect(android.graphics.RenderEffect.createBlurEffect(r, r, Shader.TileMode.DECAL)); blurOn = true
+        if (r > 0.6f) {
+            setRenderEffect(android.graphics.RenderEffect.createBlurEffect(0.01f, r, Shader.TileMode.DECAL)); blurOn = true
         } else if (blurOn) { setRenderEffect(null); blurOn = false }
     }
 
     private val frame = object : Choreographer.FrameCallback {
         override fun doFrame(n: Long) {
             Choreographer.getInstance().postFrameCallback(this)
-            if (exiting && now() - exitAt >= exitS) {
+            if (exiting && smoothSpring(now() - exitAt, EXIT_D * slow) >= 0.97) {
                 // Çıkış bitti: çizmeyi durdur, denetleyici pencereyi kaldırır
                 exiting = false
                 pauseFrames()
@@ -335,8 +363,11 @@ class LockPillView(
                 handler.post { done?.invoke() }
                 return
             }
+            val settling = now() - appearAt < APPEAR_D * slow * 1.25
+            // Hap yerine oturdu: pencere hap boyuna döner, dokunulabilir olur
+            if (!settling && !exiting && !dismissing) setExpanded(false)
             updateBlur(now())
-            if (!pacer.shouldDraw(n, animating = now() - appearAt < 0.6 || exiting)) return
+            if (!pacer.shouldDraw(n, animating = settling || exiting)) return
             renderer.lowQuality = pacer.lowQuality
             val t = now()
             np.refresh(t)
@@ -391,14 +422,14 @@ class LockPillView(
 
     override fun onDraw(c: Canvas) {
         val t = now()
-        // Giriş: yaylı büyüme + belirme · Çıkış: hafifçe küçülüp aşağı kayarak söner (ease-in)
-        val k = (1 - Math.exp(-(t - appearAt) * 9.0) * Math.cos((t - appearAt) * 7.0)).toFloat().coerceIn(0f, 1.08f)
-        val ex = if (exiting) smooth01((t - exitAt) / exitS).toFloat() else 0f
+        // Giriş/çıkış: hap oranı hiç değişmeden (eşit ölçek, alt kenarın ortasına göre) küçülerek ekranın altından
+        // yükselir / oraya batar. Pencerenin alt kenarı ekranın altı: hap o kenarın altına girerek kaybolur
+        val h = hiddenAt(t)
         c.save()
-        val sc = (0.86f + 0.14f * k) * (1 - 0.10f * ex)
-        c.translate(0f, 6 * d * ex)
-        c.scale(sc, sc, width / 2f, pillH / 2f)
-        val alpha = (min(1f, k) * (1 - ex) * 255).toInt()
+        val sc = 1 - 0.16f * h
+        c.translate(0f, travel * h)
+        c.scale(sc, sc, width / 2f, pillH.toFloat())
+        val alpha = ((1 - smooth01((h - 0.7) / 0.3)) * 255).toInt()
         if (alpha <= 0) { c.restore(); return }
 
         // Hap gövdesi: temanın arka planı, kapsül şekline kırpılmış
@@ -522,8 +553,17 @@ class LockPillView(
     }
 }
 
-/** Hapın çıkışı (sn) ve giriş/çıkış bulanıklığı (dp) */
-private const val EXIT_S = 0.30
-private const val EXIT_BLUR = 9.0
-private const val ENTER_BLUR = 7.0
+/** Hapın girişi / çıkışı: Apple yayının algılanan süresi (sn) — WWDC23'teki .smooth (0,5 sn, bounce 0) */
+private const val APPEAR_D = 0.50
+private const val EXIT_D = 0.45
 private fun smooth01(x: Double): Double { val k = x.coerceIn(0.0, 1.0); return k * k * (3 - 2 * k) }
+
+/**
+ * Apple'ın sıçramasız yayı (bounce 0, kritik sönümlü): kütle 1, sertlik (2π/D)², sönüm 4π/D →
+ * konum = 1 − (1 + ωt)·e^(−ωt), ω = 2π/D. [d] algılanan süre.
+ */
+private fun smoothSpring(t: Double, d: Double): Double {
+    if (t <= 0) return 0.0
+    val w = 2 * PI / d
+    return 1 - (1 + w * t) * kotlin.math.exp(-w * t)
+}

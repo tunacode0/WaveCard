@@ -13,8 +13,8 @@ android {
         applicationId = "io.github.tunacode0.wavecard"
         minSdk = 29
         targetSdk = 36
-        versionCode = 20
-        versionName = "1.3.0-beta13"
+        versionCode = 21
+        versionName = "1.3.0-beta14"
         // Yalnızca geliştirme: release derlemesini telefondaki sürümün yanına ayrı paket olarak kurup denemek için
         if (providers.gradleProperty("wavecardSideBySide").isPresent) applicationIdSuffix = ".sidebyside"
     }
