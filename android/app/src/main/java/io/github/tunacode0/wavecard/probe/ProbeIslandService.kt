@@ -52,7 +52,7 @@ class ProbeIslandService : AccessibilityService() {
     private var view: IslandView? = null
     private var params: WindowManager.LayoutParams? = null
     private var lockPill: io.github.tunacode0.wavecard.island.LockPillController? = null
-    /** Açılıştaki beyaz perde (Apple Camera Control): tüm pencerelerimizin ALTINDA */
+    /** Açılıştaki beyaz ışık dalgası: tüm pencerelerimizin ALTINDA */
     private var wash: io.github.tunacode0.wavecard.island.WashView? = null
 
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -67,14 +67,14 @@ class ProbeIslandService : AccessibilityService() {
         val w = getSystemService(WindowManager::class.java)
         wm = w
         val hole = HoleConfig.current(this)
-        // Perde penceresi ÖNCE eklenir: sonra eklenen ada, hap ve hap kartı hep onun üstünde kalır
+        // Işık penceresi ÖNCE eklenir: sonra eklenen ada, hap ve hap kartı hep onun üstünde kalır
         runCatching {
             val wv = io.github.tunacode0.wavecard.island.WashView(this)
             w.addView(wv, io.github.tunacode0.wavecard.island.WashView.params(this))
             wash = wv
         }
         val v = IslandView(this, onOpenChange = { open -> place(open) })
-        v.onWash = { wash?.setLevel(it) }
+        v.onWash = { x, y, el, fade -> wash?.setWave(x, y, el, fade) }
         v.setHole(hole, preview = false)
         view = v
         val p = WindowManager.LayoutParams(
@@ -131,7 +131,7 @@ class ProbeIslandService : AccessibilityService() {
         }, registerHooks = false)
         card = v
         v.onCovered = covered
-        v.onWash = { wash?.setLevel(it) }
+        v.onWash = { x, y, el, fade -> wash?.setWave(x, y, el, fade) }
         v.setHole(HoleConfig.current(this), preview = false)
         v.prepareFrom(from, bottom)
         val r = v.windowRect
@@ -183,8 +183,6 @@ class ProbeIslandService : AccessibilityService() {
     }
 }
 
-/** Açılıştaki beyaz perdenin tepe saydamlığı — Apple'ın videosunda ölçülen (duvar kâğıdı 135 → 158 ≈ %20) */
-private const val WASH_PEAK = 0.20f
 
 /** Ucuz gölge: (genişleme dp, saydamlık) katmanları — her karede bulanıklaştırma yok */
 private val SHADOW_STEPS = listOf(14f to 10, 9f to 16, 5f to 24, 2f to 30)
@@ -307,12 +305,16 @@ class IslandView(
     private var closeA0 = 1.0
     private var closeB0 = 1.0
     private val shapePath = Path()
-    /** Açılıştaki beyaz perdenin seviyesini bildirir (perde ayrı, tam ekran bir pencerede, kartın altında) */
-    var onWash: ((Float) -> Unit)? = null
-    private var washNow = 0f
-    private var washFrom = 0f
-    /** Geliştirme dökümü: perde ayrı pencere yerine karenin kendisine çizilir */
+    /**
+     * Açılıştaki beyaz ışık dalgası: (çıkış noktası x, y — ekran; açılışın başından beri sn; sönme 0…1).
+     * Dalga ayrı, tam ekran bir pencerede, kartın altında çizilir.
+     */
+    var onWash: ((Float, Float, Float, Float) -> Unit)? = null
+    /** Kapanış açılışı yarıda keserse dalga kaldığı yerden yayılmayı sürdürüp hızla söner */
+    private var waveEl = 0.0
+    /** Geliştirme dökümü: dalga ayrı pencere yerine karenin kendisine çizilir */
     private var dumping = false
+    private val dumpWave by lazy { io.github.tunacode0.wavecard.island.WashView.Wave() }
 
     /**
      * Kartın ölçeği: çıktığı yerin (kamera deliği ya da kilit ekranı hapı) içine sığan küçük dikdörtgenden
@@ -520,7 +522,7 @@ class IslandView(
         // Açılış yarıda kesildiyse kapanış o andaki şekilden başlasın
         val s0 = if (phase == Phase.Opening) openingStage((now() - phaseStart) / ProbeState.animScale) else Stage(1.0, 1.0, 1.0)
         closeA0 = s0.a; closeB0 = s0.b; closeFrom = s0.c
-        washFrom = washNow
+        waveEl = (now() - phaseStart) / ProbeState.animScale
         phase = Phase.Closing; phaseStart = now()
         setCovered(false)
         pressed = Hit.None; scrub = null; holeGesture = false
@@ -548,30 +550,34 @@ class IslandView(
         val t0 = now()
         np.refresh(t0); engine.snapColors(np.palette); engine.beginReveal(t0)
         winX = windowRect.left; winY = windowRect.top
-        val bg = Paint().apply { color = Color.rgb(70, 74, 88) }
+        // Tam ekran kare: kilit ekranına benzer koyu arka plan + ışık dalgası (kendi penceresindeki gibi, kartın altında) + kart
+        val sw = dm.widthPixels; val shh = dm.heightPixels
+        val bg = Paint().apply {
+            shader = android.graphics.LinearGradient(0f, 0f, sw * 0.4f, shh.toFloat(),
+                intArrayOf(Color.rgb(28, 30, 46), Color.rgb(52, 38, 70), Color.rgb(16, 18, 26)), null, android.graphics.Shader.TileMode.CLAMP)
+        }
         val pillRef = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(150, 92, 60) }
-        fun shot(name: String) {
-            val bmp = android.graphics.Bitmap.createBitmap(windowRect.width(), windowRect.height(), android.graphics.Bitmap.Config.ARGB_8888)
-            val cv = Canvas(bmp); cv.drawRect(0f, 0f, bmp.width.toFloat(), bmp.height.toFloat(), bg)
-            // Hap modunda: arkadaki hap (yer tutucu) — kartın onun içinden çıkıp önüne geçtiği görülsün
-            morphFrom?.let { m ->
-                val r = RectF(m.left - winX, m.top - winY, m.right - winX, m.bottom - winY)
-                cv.drawRoundRect(r, r.height() / 2, r.height() / 2, pillRef)
-            }
+        fun shot(name: String, waveEl: Float) {
+            val bmp = android.graphics.Bitmap.createBitmap(sw, shh, android.graphics.Bitmap.Config.ARGB_8888)
+            val cv = Canvas(bmp); cv.drawRect(0f, 0f, sw.toFloat(), shh.toFloat(), bg)
+            dumpWave.draw(cv, originX(), originY(), waveEl, 1f, sw.toFloat(), shh.toFloat())
+            // Hap modunda: hap (yer tutucu) dalganın üstünde — kartın onun içinden çıkıp önüne geçtiği görülsün
+            morphFrom?.let { m -> cv.drawRoundRect(m, m.height() / 2, m.height() / 2, pillRef) }
+            cv.translate(windowRect.left.toFloat(), windowRect.top.toFloat())
             onDraw(cv)
             java.io.File(dir, name).outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         }
         val prefix = if (pill) "pill" else "cam"
         waitingForWindow = false
         dumping = true
-        for (ms in intArrayOf(0, 20, 40, 70, 100, 130, 160, 200, 250, 300, 380, 480, 650)) {
+        for (ms in intArrayOf(0, 20, 40, 70, 100, 130, 160, 200, 250, 300, 380, 480, 650, 800)) {
             phase = Phase.Opening; phaseStart = now() - ms / 1000.0 * ProbeState.animScale
-            shot("${prefix}_open_%03d.png".format(ms))
+            shot("${prefix}_open_%03d.png".format(ms), ms / 1000f)
         }
-        closeFrom = 1.0; closeA0 = 1.0; closeB0 = 1.0; washFrom = 0f
+        closeFrom = 1.0; closeA0 = 1.0; closeB0 = 1.0; waveEl = 5.0
         for (ms in intArrayOf(0, 60, 120, 200, 300, 360, 400, 440)) {
             phase = Phase.Closing; phaseStart = now() - ms / 1000.0 * ProbeState.animScale
-            if (closingStage(ms / 1000.0) != null) shot("${prefix}_close_%03d.png".format(ms))
+            if (closingStage(ms / 1000.0) != null) shot("${prefix}_close_%03d.png".format(ms), -1f)
         }
         dumping = false
         phase = keep.first; phaseStart = keep.second; waitingForWindow = keep.third
@@ -584,7 +590,7 @@ class IslandView(
         if (blurOn && Build.VERSION.SDK_INT >= 31) { setRenderEffect(null); blurOn = false }
         keepScreenOn = false
         setCovered(false)
-        washNow = 0f; onWash?.invoke(0f)
+        onWash?.invoke(0f, 0f, -1f, 0f)
         phase = Phase.Hidden
         spectrum.stop()
         onOpenChange(false)
@@ -639,15 +645,12 @@ class IslandView(
             else -> Stage(1.0, 1.0, 1.0)
         }
         val cc = st.c
-        // Apple'daki beyazlık: şeklin çevresinde hale değil, arkadaki ekranın tamamına eşit, yumuşak beyaz perde.
-        // Şekil büyümeye başlar başlamaz gelir (~110 ms), kart yerine otururken çekilir. Kapanışta yok
-        // (açılış yarıda kesilirse o anki seviyeden hızla söner).
-        washNow = when (phase) {
-            Phase.Closing -> washFrom * (1 - smoothstep(el / 0.12)).toFloat()
-            else -> WASH_PEAK * (smoothstep((el - 0.01) / 0.10) * (1 - smoothstep((el - 0.28) / 0.34))).toFloat()
-        }
-        if (dumping) { if (washNow > 0.002f) c.drawColor(Color.argb((washNow * 255).toInt(), 255, 255, 255)) }
-        else onWash?.invoke(washNow)
+        // Beyaz ışık: kart büyümeye başladığı an çıktığı noktadan ekrana yayılan, yayıldıkça sönen yumuşak bir dalga.
+        // Yalnızca açılışta (kapanış açılışı yarıda keserse dalga hızla söner)
+        val closingNow = phase == Phase.Closing
+        val wEl = (if (closingNow) waveEl + el else el).toFloat()
+        val wFade = if (closingNow) (1 - smoothstep(el / 0.12)).toFloat() else 1f
+        if (!dumping) onWash?.invoke(originX(), originY(), wEl, wFade)   // dökümde dalgayı tam ekran karesi çizer
         if (phase == Phase.Closing) {
             val fade = (1 - el / 0.12).coerceIn(0.0, 1.0).toFloat()
             for (i in appear.indices) appear[i] = min(appear[i], fade)
