@@ -42,8 +42,11 @@ import kotlin.math.sin
  * alt kenarında minik dalgalar. Kapağa basılı tut → WaveCard adası açılır.
  * Yalnızca telefon kilitliyken, ekran açıkken ve çalan bir şey varken görünür.
  */
-/** openIsland(hapın ekrandaki yeri, köşe yarıçapı, kartın alt kenarı, kapanınca çağrılacak) */
-typealias OpenFromPill = (RectF, Float, Int, () -> Unit) -> Unit
+/**
+ * openIsland(hapın ekrandaki yeri, kartın alt kenarı, kart hapı tamamen örttü/açtı, kapanınca çağrılacak).
+ * Kart hapın İÇİNDEN çıkıp önüne geçer; hap arkada yerinde kalır.
+ */
+typealias OpenFromPill = (RectF, Int, (Boolean) -> Unit, () -> Unit) -> Unit
 
 class LockPillController(private val context: Context, private val openIsland: OpenFromPill) {
     companion object { const val PREF = "lock_pill" }
@@ -158,17 +161,30 @@ class LockPillView(
     private var appearAt = 0.0
     private var pressed = -1          // 0 önceki · 1 oynat · 2 sonraki
     private var artHold = false
-    /** Kapağa basılı tut: hap kendisi WaveCard kartına büyür (kart açıkken hap gizlenir, kapanınca geri gelir) */
+    /**
+     * Kapağa basılı tut: WaveCard kartı hapın İÇİNDEN, kendi oranında küçük bir dikdörtgen olarak çıkar ve
+     * büyüyerek hapın önüne geçer (hap arkada yerinde kalır). Kart hapı tamamen örtünce hap çizmeyi duraklatır.
+     */
+    private var cardOpen = false
     private val longPressArt = Runnable {
         artHold = false
+        if (cardOpen) return@Runnable
+        cardOpen = true
         val loc = IntArray(2); getLocationOnScreen(loc)
         val from = RectF(loc[0].toFloat(), loc[1].toFloat(), (loc[0] + width).toFloat(), (loc[1] + pillH).toFloat())
-        visibility = INVISIBLE
-        Choreographer.getInstance().removeFrameCallback(frame)
-        openIsland(from, pillH / 2f, loc[1] + pillH) {
+        // Kartın alt kenarı hapınkinden 2 dp aşağıda: kart tam açıkken hapın kenarı kartın altından sızmasın
+        openIsland(from, loc[1] + pillH + (2 * d).toInt(), { covered -> post { if (covered) pauseFrames() else resumeFrames() } }) {
+            cardOpen = false
             // Kart açıkken kilit açıldıysa hap zaten kaldırıldı: yeniden canlandırma
-            if (isAttachedToWindow) { visibility = VISIBLE; appear(animated = false) }
+            resumeFrames()
         }
+    }
+
+    private fun pauseFrames() { Choreographer.getInstance().removeFrameCallback(frame) }
+    private fun resumeFrames() {
+        if (!isAttachedToWindow) return
+        Choreographer.getInstance().removeFrameCallback(frame)
+        Choreographer.getInstance().postFrameCallback(frame)
     }
 
     private fun now() = SystemClock.uptimeMillis() / 1000.0
@@ -214,6 +230,7 @@ class LockPillView(
         np.refresh(appearAt)
         engine.snapColors(np.palette)
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) spectrum.startAsync()
+        Choreographer.getInstance().removeFrameCallback(frame)
         Choreographer.getInstance().postFrameCallback(frame)
     }
 

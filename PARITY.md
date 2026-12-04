@@ -33,6 +33,7 @@ Durum: ✅ var · ⏳ planlandı (port bekliyor) · ➖ bu platformda karşılı
 | Açılış animasyonu Apple Camera Control → kamera açılışı gibi (Android 1.3.0-beta7): kenardan kavisli siyah çıkıntı (~50 ms) → kenara bağlı büyüme (~80 ms) → ~150 ms'de kopma → sönümlü, sekmesiz oturma (~400 ms); içerik %45'ten sonra belirir; hap önce içe basılır; kapanış tersi | ➖ | ⏳ | ✅ |
 | Android 1.3.0-beta8: kart kameranın ALTINDA; kameranın içinden kartın kendi oranında küçük dikdörtgen olarak çıkıp oranı bozulmadan büyür (kapanışta geri girer); hareket bulanıklığı (hıza göre, yatay/dikey; Android 12+, yavaş cihazda kapalı); beyaz ışık + içerik belirirken beyaz parlama | ➖ | ⏳ | ✅ |
 | Android 1.3.0-beta9: beyaz ışık/parlama yalnızca açılışta (kapanışta yok); ışık kartın köşelerine uyan sınırlı halka, pencerede kutu gibi kesilmiyor; kilit ekranı hapından açılan kartta renk sıçraması giderildi (kapak paleti eşzamanlı) | ➖ | ⏳ | ✅ |
+| Android 1.3.0-beta10: kilit ekranında kapağa basılı tutunca kart hapın İÇİNDEN, kendi oranında küçük bir dikdörtgen olarak çıkar ve oranı bozulmadan büyüyerek hapın önüne geçer (hap arkada yerinde kalır, örtülünce çizmeyi duraklatır); kapanırken aynı yoldan hapın içine geri girer | ➖ | ⏳ | ✅ |
 | İlk açılış sorusu: "Sistem açılınca başlasın mı?" — yalnızca bir kez, 5 sn kilitli, kapatılamaz (1.0.2) | ✅ | ⏳ | ➖ (Android'de karşılığı yok) |
 | Kapaktan palet (k-means), kapaksız şarkı paleti (FNV-1a) | ✅ | ⏳ | ⏳ |
 | Renk uyumu (Analog/Tamamlayıcı/Üçlü/Monokrom, kapağı takip eden) | ✅ | ⏳ | ⏳ |
