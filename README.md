@@ -31,7 +31,7 @@ Requires macOS 14.2 or later on an Apple Silicon Mac. From then on WaveCard **up
 1. Download **WaveCard-Android-x.y.z.apk** from the [Android releases](https://github.com/tunacode0/WaveCard/releases?q=android&expanded=true) and open it (allow installing from your browser or file manager when asked).
 2. Grant the permissions on the app's first screen:
    - **Notification access** — to know what's playing (notification contents aren't read).
-   - **Accessibility › WaveCard Island** — to draw the island and the lock screen bar above the status bar. It only draws; it doesn't read the screen or perform actions. On Android 13+ first open *App info › ⋮ › Allow restricted settings*.
+   - **Accessibility › WaveCard Island** — to draw the island and the lock screen bar above the status bar. It only draws; it doesn't read the screen or perform actions — it only notices which app is in front, to hide the bar when e.g. the camera opens over the lock screen. On Android 13+ first open *App info › ⋮ › Allow restricted settings*.
    - **Microphone** (optional) — real waves from the playing audio. Nothing is recorded; without it the waves follow a synced rhythm.
    - **Battery: no restrictions** (and **Autostart** on Xiaomi), so the system doesn't stop the island.
 3. Briefly hold your phone's **camera hole**.
@@ -91,7 +91,7 @@ The same card on Android — it grows out of your phone's camera hole like a dyn
 ![WaveCard Island on Android — WaveCard and One UI layouts](docs/images/android-island.png)
 
 - **Camera island** — briefly hold the camera hole and the card springs out of it, with haptics. Tap the camera to close it; hold it to open the music app. The card's header moves out of the camera's way, wherever the camera is; its position is detected automatically or can be set by hand.
-- **Lock screen bar** — while the phone is locked, a bar at the bottom shows the cover, the song and ⏮ ⏯ ⏭, styled by your theme with its waves along the bottom edge. Hold the cover and the full card comes out of the bar, keeping its shape as it grows in front of it; tap outside and it goes back in.
+- **Lock screen bar** — while the phone is locked, a bar at the bottom shows the cover, the song and ⏮ ⏯ ⏭, styled by your theme with its waves along the bottom edge. Hold the cover and the full card comes out of the bar, keeping its shape as it grows in front of it; tap outside and it goes back in. The bar steps aside when the camera or another app opens over the lock screen, and fades away when you unlock; on the lock screen it replaces the camera island.
 
 ![Lock screen bar in three themes, and the card it grows into](docs/images/android-lockscreen.png)
 

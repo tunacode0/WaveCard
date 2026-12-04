@@ -125,6 +125,11 @@ class ProbeActivity : ComponentActivity() {
             ProbeState.forcePill = false; ProbeState.demoTheme = null; ProbeState.lockPillUpdate?.invoke(); return
         }
         if (i.getBooleanExtra("demo_pill_open", false)) { ProbeState.pillOpen?.invoke(); return }
+        // Geliştirme (adb): yalnızca demo şarkı — hap zorlanmaz, gerçek kilit ekranı davranışı denenir
+        if (i.hasExtra("demo_media")) {
+            ProbeState.demo = DemoShots.track(i.getIntExtra("demo_media", 0))
+            ProbeState.lockPillUpdate?.invoke(); return
+        }
         if (i.hasExtra("demo_pill")) {
             // Kilit ekranı hapı (kilitsizken de) — demo şarkı + tema ile
             io.github.tunacode0.wavecard.core.Lang.forceEnglish = true

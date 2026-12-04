@@ -113,9 +113,10 @@ class ProbeIslandService : AccessibilityService() {
         android.os.Handler(mainLooper).postDelayed({ io.github.tunacode0.wavecard.island.Warmup.run(applicationContext) }, 3000)
         io.github.tunacode0.wavecard.core.Updater.schedule(this)
         // Kilit ekranı müzik hapı: kapağa basılı tut → ada
-        lockPill = io.github.tunacode0.wavecard.island.LockPillController(this) { from, bottom, covered, done ->
-            openPillCard(from, bottom, covered, done)
-        }.also { it.start() }
+        lockPill = io.github.tunacode0.wavecard.island.LockPillController(this,
+            openIsland = { from, bottom, covered, done -> openPillCard(from, bottom, covered, done) },
+            onLockScreen = { lockScreen -> setIslandLockedOut(lockScreen) },
+        ).also { it.start() }
         ProbeState.log("Hazır (${ProbeState.islandInfo.value}) · delik merkez (${hole.cx.toInt()}, ${hole.cy.toInt()}) r=${hole.r.toInt()}")
     }
 
@@ -123,8 +124,8 @@ class ProbeIslandService : AccessibilityService() {
      * Kilit ekranı hapından açılan kart: KENDİ penceresinde, en baştan hapın olduğu yerde eklenir.
      * (Kamera adasının penceresini taşımak, taşınma bitene kadar ilk kareleri ekranın üstünde gösteriyordu.)
      */
-    private fun openPillCard(from: RectF, bottom: Int, covered: (Boolean) -> Unit, done: () -> Unit) {
-        val w = wm ?: return done()
+    private fun openPillCard(from: RectF, bottom: Int, covered: (Boolean) -> Unit, done: () -> Unit): ((Boolean) -> Unit)? {
+        val w = wm ?: run { done(); return null }
         var card: IslandView? = null
         val v = IslandView(this, onOpenChange = { open ->
             if (!open) { card?.let { it.release(); runCatching { w.removeView(it) } }; card = null; done() }
@@ -151,10 +152,29 @@ class ProbeIslandService : AccessibilityService() {
             v.windowOrigin(r.left, r.top)
             ProbeState.log("Hap kartı: hap ${from.toShortString()} → pencere ${r.toShortString()}")
             v.openFrom(from, bottom, onClosed = {})
+            return { animated -> if (animated) v.close(silent = true) else v.dismissNow() }
         } catch (e: Throwable) {
             ProbeState.log("Hap kartı açılamadı: ${e.message}")
             card = null; done()
+            return null
         }
+    }
+
+    /**
+     * Kilit ekranında giriş hapın: kamera deliği adası dokunulmaz olur (dokunuşlar sisteme geçer, o köşeden bildirim
+     * paneli de çekilebilir). Açıksa kapanır. Hap ayarı kapalıysa ada kilit ekranında da çalışır.
+     */
+    private var islandLockedOut = false
+    private fun setIslandLockedOut(out: Boolean) {
+        if (islandLockedOut == out) return
+        islandLockedOut = out
+        val v = view ?: return
+        val p = params ?: return
+        if (out && v.isOpen) v.close(silent = true)
+        p.flags = if (out) p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        else p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        try { wm?.updateViewLayout(v, p) } catch (_: Throwable) {}
+        ProbeState.log(if (out) "Kilit ekranı: kamera adası kapalı (giriş hap)" else "Kamera adası etkin")
     }
 
     /** Kapalı: pencere = deliğin dokunma alanı. Açık: pencere = kart + yay taşması payı. */
@@ -167,7 +187,12 @@ class ProbeIslandService : AccessibilityService() {
         try { wm?.updateViewLayout(v, p) } catch (_: Throwable) {}
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    /** Yalnızca "pencere değişti" olayının paket adı kullanılır (ekran içeriği okunmaz): kilit ekranının üstünde uygulama var mı */
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            lockPill?.onWindowChanged(event.packageName?.toString())
+        }
+    }
     override fun onInterrupt() {}
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
@@ -585,6 +610,9 @@ class IslandView(
         morphFrom = null; anchorBottom = null
         ProbeState.log("Animasyon kareleri: ${dir.absolutePath}")
     }
+
+    /** Animasyonsuz hemen kapat (ör. kilit ekranının üstüne kamera geldi) */
+    fun dismissNow() { if (phase != Phase.Hidden) finishClose() }
 
     private fun finishClose() {
         if (blurOn && Build.VERSION.SDK_INT >= 31) { setRenderEffect(null); blurOn = false }

@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">WaveCard</string>
     <string name="island_service_label">WaveCard Island</string>
-    <string name="island_service_description">WaveCard müzik adasını kamera deliğinin çevresine ve kilit ekranına çizer. Yalnızca ekrana çizer: ekran içeriğini okumaz, işlem yapmaz.</string>
+    <string name="island_service_description">WaveCard müzik adasını kamera deliğinin çevresine ve kilit ekranına çizer. Yalnızca ekrana çizer: ekran içeriğini okumaz, işlem yapmaz. Yalnızca öndeki uygulamanın hangisi olduğuna bakar: kilit ekranının üstünde kamera gibi bir uygulama açılınca çubuğu gizlemek için.</string>
 </resources>

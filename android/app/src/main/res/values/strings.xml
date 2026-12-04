@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">WaveCard</string>
     <string name="island_service_label">WaveCard Island</string>
-    <string name="island_service_description">Draws the WaveCard music island around the camera cutout. It only draws on screen: it does not read screen content or perform any actions.</string>
+    <string name="island_service_description">Draws the WaveCard music island around the camera cutout and on the lock screen. It only draws on screen: it does not read screen content or perform any actions. It only notices which app is in front, to hide the lock screen bar when an app such as the camera opens over it.</string>
 </resources>

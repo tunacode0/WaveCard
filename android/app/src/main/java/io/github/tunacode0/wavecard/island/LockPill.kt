@@ -19,6 +19,7 @@ import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -44,12 +45,46 @@ import kotlin.math.sin
  */
 /**
  * openIsland(hapın ekrandaki yeri, kartın alt kenarı, kart hapı tamamen örttü/açtı, kapanınca çağrılacak).
- * Kart hapın İÇİNDEN çıkıp önüne geçer; hap arkada yerinde kalır.
+ * Kart hapın İÇİNDEN çıkıp önüne geçer; hap arkada yerinde kalır. Kartı kapatan işlevi döndürür
+ * (true: animasyonla hapın içine geri girer · false: hemen kaldırılır).
  */
-typealias OpenFromPill = (RectF, Int, (Boolean) -> Unit, () -> Unit) -> Unit
+typealias OpenFromPill = (RectF, Int, (Boolean) -> Unit, () -> Unit) -> ((Boolean) -> Unit)?
 
-class LockPillController(private val context: Context, private val openIsland: OpenFromPill) {
+/**
+ * [onLockScreen]: kilit ekranı hapın mı (kilitli ve hap ayarı açık) — kamera deliği adası o sırada devre dışı kalır,
+ * kilit ekranının girişi hap olur.
+ */
+class LockPillController(
+    private val context: Context,
+    private val openIsland: OpenFromPill,
+    private val onLockScreen: (Boolean) -> Unit = {},
+) {
     companion object { const val PREF = "lock_pill" }
+    /** Kilit ekranının üstünde bir uygulama var (kilit ekranı kamerası, gelen arama…): hap gizlenir */
+    private var occluded = false
+    private var lockScreenState: Boolean? = null
+    /** Ana ekran uygulaması: kilitliyken görünemez (kilidin arkasında öne gelmesi "üstte uygulama" değildir) */
+    private val homePackage by lazy {
+        runCatching {
+            context.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
+                PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+        }.getOrNull()
+    }
+    /** Kilit ekranı yeniden göründü — kısa bir doğrulamadan sonra (arada uygulama olayı gelirse iptal) */
+    private val reveal = Runnable {
+        if (occluded) {
+            occluded = false
+            io.github.tunacode0.wavecard.probe.ProbeState.log("Kilit ekranı yeniden görünür")
+            update()
+        }
+    }
+    /** Klavye paketleri: PIN girerken açılan klavye "üstte bir uygulama" sayılmasın */
+    private val imePackages by lazy {
+        runCatching {
+            context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                .enabledInputMethodList.map { it.packageName }.toSet()
+        }.getOrDefault(emptySet())
+    }
 
     private val wm = context.getSystemService(WindowManager::class.java)
     private val keyguard = context.getSystemService(KeyguardManager::class.java)
@@ -59,7 +94,42 @@ class LockPillController(private val context: Context, private val openIsland: O
     private var view: LockPillView? = null
 
     private val receiver = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) { update() }
+        override fun onReceive(c: Context, i: Intent) {
+            // Ekran kapanınca kilit ekranının üstündeki uygulama da (kamera) kapanır: yeniden açılışta hap görünsün
+            if (i.action == Intent.ACTION_SCREEN_OFF || i.action == Intent.ACTION_USER_PRESENT) {
+                occluded = false; handler.removeCallbacks(reveal)
+            }
+            update()
+        }
+    }
+
+    /**
+     * Erişilebilirlik "pencere değişti" olayı (yalnızca paket adı; ekran içeriği okunmaz). Kilitliyken sistem
+     * arayüzü dışında bir uygulama öne geldiyse kilit ekranının üstündedir → hap Apple tarzı söner; kilit ekranına
+     * dönülünce geri gelir. Kilit açılırken de USER_PRESENT'i beklemeden hemen tepki verir.
+     */
+    fun onWindowChanged(pkg: String?) {
+        pkg ?: return
+        val locked = keyguard.isKeyguardLocked
+        if (!locked) {
+            if (occluded) { occluded = false; handler.removeCallbacks(reveal) }
+            if (view != null) update()
+            return
+        }
+        // Bilgi taşımayanlar: kendi pencerelerimiz, klavye, kilidin arkasındaki ana ekran
+        if (pkg == context.packageName || pkg in imePackages || pkg == homePackage) return
+        val keyguardSide = pkg == "com.android.systemui" || pkg == "android" || pkg == "com.android.keyguard"
+        if (keyguardSide) {
+            // Uygulama açılırken/kapanırken de sistem arayüzü olay üretir: hemen değil, doğrulayarak geri getir
+            if (occluded) { handler.removeCallbacks(reveal); handler.postDelayed(reveal, 500) }
+        } else {
+            handler.removeCallbacks(reveal)
+            if (!occluded) {
+                occluded = true
+                io.github.tunacode0.wavecard.probe.ProbeState.log("Kilit ekranının üstünde: $pkg → hap gizlenir")
+                update()
+            }
+        }
     }
 
     /** Kilitliyken saniyede bir: müzik başladı/bitti ya da kilit açıldı mı */
@@ -81,7 +151,7 @@ class LockPillController(private val context: Context, private val openIsland: O
     fun stop() {
         runCatching { context.unregisterReceiver(receiver) }
         handler.removeCallbacksAndMessages(null)
-        hide()
+        hide(animated = false)
     }
 
     private fun update() {
@@ -92,7 +162,11 @@ class LockPillController(private val context: Context, private val openIsland: O
         val hasMedia = io.github.tunacode0.wavecard.probe.ProbeState.topController?.metadata != null ||
             io.github.tunacode0.wavecard.probe.ProbeState.demo != null
         val force = io.github.tunacode0.wavecard.probe.ProbeState.forcePill
-        if ((locked && on && enabled && hasMedia) || (force && hasMedia)) show() else hide()
+        val lockScreen = locked && enabled
+        if (lockScreen != lockScreenState) { lockScreenState = lockScreen; onLockScreen(lockScreen) }
+        if ((locked && on && enabled && hasMedia && !occluded) || (force && hasMedia)) show()
+        // Ekran açıkken Apple tarzı çıkış (kilit açılınca kart önce hapın içine döner; üstte uygulama varsa kart hemen kalkar)
+        else hide(animated = on, cardAnimated = !occluded)
         handler.removeCallbacks(poll)
         if (locked && on) handler.postDelayed(poll, 1000)
     }
@@ -117,9 +191,18 @@ class LockPillController(private val context: Context, private val openIsland: O
         try { wm.addView(v, p); view = v; v.appear() } catch (_: Throwable) {}
     }
 
-    private fun hide() {
+    private fun hide(animated: Boolean, cardAnimated: Boolean = true) {
         val v = view ?: return
-        view = null
+        if (!animated) { remove(v); return }
+        v.dismiss(cardAnimated) {
+            remove(v)
+            // Çıkış sürerken koşullar değiştiyse (ör. kameradan hemen geri dönüldü) hap yeniden belirsin
+            handler.post { update() }
+        }
+    }
+
+    private fun remove(v: LockPillView) {
+        if (view === v) view = null
         v.release()
         runCatching { wm.removeView(v) }
     }
@@ -166,18 +249,47 @@ class LockPillView(
      * büyüyerek hapın önüne geçer (hap arkada yerinde kalır). Kart hapı tamamen örtünce hap çizmeyi duraklatır.
      */
     private var cardOpen = false
+    private var cardCloser: ((Boolean) -> Unit)? = null
     private val longPressArt = Runnable {
         artHold = false
-        if (cardOpen) return@Runnable
+        if (cardOpen || dismissing) return@Runnable
         cardOpen = true
         val loc = IntArray(2); getLocationOnScreen(loc)
         val from = RectF(loc[0].toFloat(), loc[1].toFloat(), (loc[0] + width).toFloat(), (loc[1] + pillH).toFloat())
         // Kartın alt kenarı hapınkinden 2 dp aşağıda: kart tam açıkken hapın kenarı kartın altından sızmasın
-        openIsland(from, loc[1] + pillH + (2 * d).toInt(), { covered -> post { if (covered) pauseFrames() else resumeFrames() } }) {
-            cardOpen = false
-            // Kart açıkken kilit açıldıysa hap zaten kaldırıldı: yeniden canlandırma
-            resumeFrames()
+        cardCloser = openIsland(from, loc[1] + pillH + (2 * d).toInt(), { covered -> post { if (covered) pauseFrames() else resumeFrames() } }) {
+            cardOpen = false; cardCloser = null
+            // Hap kaldırılırken kart açıktıysa: kart hapın içine döndü, şimdi hap çıkar
+            if (dismissing && !exiting) startExit() else resumeFrames()
         }
+        if (cardCloser == null) cardOpen = false
+    }
+
+    /**
+     * Apple tarzı çıkış (kilit açıldı / kilit ekranının üstüne uygulama geldi): hap hafifçe küçülür, bulanıklaşır
+     * ve söner. Kart açıksa önce kart kapanır ([cardAnimated]: hapın içine geri girerek; değilse hemen).
+     */
+    private var dismissing = false
+    private var exiting = false
+    private var exitAt = 0.0
+    private var onExited: (() -> Unit)? = null
+
+    fun dismiss(cardAnimated: Boolean, done: () -> Unit) {
+        if (dismissing) return
+        dismissing = true; onExited = done
+        io.github.tunacode0.wavecard.probe.ProbeState.log("Hap çıkıyor (kart açık: $cardOpen)")
+        handler.removeCallbacks(longPressArt); artHold = false; pressed = -1
+        val closer = cardCloser
+        if (cardOpen && closer != null) closer(cardAnimated) else startExit()
+    }
+
+    /** Çıkış süresi (geliştirme: adb ağır çekimiyle uzar) */
+    private val exitS get() = EXIT_S * io.github.tunacode0.wavecard.probe.ProbeState.animScale
+
+    private fun startExit() {
+        io.github.tunacode0.wavecard.probe.ProbeState.log("Hap çıkış animasyonu")
+        exiting = true; exitAt = now()
+        resumeFrames()
     }
 
     private fun pauseFrames() { Choreographer.getInstance().removeFrameCallback(frame) }
@@ -197,10 +309,34 @@ class LockPillView(
         handler.postDelayed(releaseScreen, 10_000)
     }
 
+    private var blurOn = false
+    /** Giriş ve çıkışta bulanıklık (Android 12+, yavaş telefonda yok): bulanıktan nete / netten bulanığa */
+    private fun updateBlur(t: Double) {
+        if (Build.VERSION.SDK_INT < 31) return
+        val r = when {
+            io.github.tunacode0.wavecard.probe.FramePacer.deviceSlow -> 0f
+            exiting -> (EXIT_BLUR * d * smooth01((t - exitAt) / exitS)).toFloat()
+            t - appearAt < 0.3 -> (ENTER_BLUR * d * (1 - smooth01((t - appearAt) / 0.26))).toFloat()
+            else -> 0f
+        }
+        if (r > 0.5f) {
+            setRenderEffect(android.graphics.RenderEffect.createBlurEffect(r, r, Shader.TileMode.DECAL)); blurOn = true
+        } else if (blurOn) { setRenderEffect(null); blurOn = false }
+    }
+
     private val frame = object : Choreographer.FrameCallback {
         override fun doFrame(n: Long) {
             Choreographer.getInstance().postFrameCallback(this)
-            if (!pacer.shouldDraw(n, animating = now() - appearAt < 0.6)) return
+            if (exiting && now() - exitAt >= exitS) {
+                // Çıkış bitti: çizmeyi durdur, denetleyici pencereyi kaldırır
+                exiting = false
+                pauseFrames()
+                val done = onExited; onExited = null
+                handler.post { done?.invoke() }
+                return
+            }
+            updateBlur(now())
+            if (!pacer.shouldDraw(n, animating = now() - appearAt < 0.6 || exiting)) return
             renderer.lowQuality = pacer.lowQuality
             val t = now()
             np.refresh(t)
@@ -238,6 +374,8 @@ class LockPillView(
         Choreographer.getInstance().removeFrameCallback(frame)
         handler.removeCallbacksAndMessages(null)
         spectrum.stop()
+        // Hap kalkarken kart hâlâ açıksa (ekran kapandı) onu da hemen kaldır
+        if (cardOpen) cardCloser?.invoke(false)
     }
 
     private fun haptic(e: Int) { try { vibrator?.vibrate(VibrationEffect.createPredefined(e)) } catch (_: Throwable) {} }
@@ -253,11 +391,15 @@ class LockPillView(
 
     override fun onDraw(c: Canvas) {
         val t = now()
-        // Giriş: yaylı büyüme + belirme
+        // Giriş: yaylı büyüme + belirme · Çıkış: hafifçe küçülüp aşağı kayarak söner (ease-in)
         val k = (1 - Math.exp(-(t - appearAt) * 9.0) * Math.cos((t - appearAt) * 7.0)).toFloat().coerceIn(0f, 1.08f)
+        val ex = if (exiting) smooth01((t - exitAt) / exitS).toFloat() else 0f
         c.save()
-        c.scale(0.86f + 0.14f * k, 0.86f + 0.14f * k, width / 2f, pillH / 2f)
-        val alpha = (min(1f, k) * 255).toInt()
+        val sc = (0.86f + 0.14f * k) * (1 - 0.10f * ex)
+        c.translate(0f, 6 * d * ex)
+        c.scale(sc, sc, width / 2f, pillH / 2f)
+        val alpha = (min(1f, k) * (1 - ex) * 255).toInt()
+        if (alpha <= 0) { c.restore(); return }
 
         // Hap gövdesi: temanın arka planı, kapsül şekline kırpılmış
         val p = pill
@@ -357,6 +499,7 @@ class LockPillView(
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (dismissing) return true   // çıkış sırasında dokunma yok
         val onArt = (e.x - artCx) * (e.x - artCx) + (e.y - pillH / 2f) * (e.y - pillH / 2f) <= (artSize / 2 + 6 * d).let { it * it }
         if (e.actionMasked == MotionEvent.ACTION_DOWN) touched()
         when (e.actionMasked) {
@@ -378,3 +521,9 @@ class LockPillView(
         return true
     }
 }
+
+/** Hapın çıkışı (sn) ve giriş/çıkış bulanıklığı (dp) */
+private const val EXIT_S = 0.30
+private const val EXIT_BLUR = 9.0
+private const val ENTER_BLUR = 7.0
+private fun smooth01(x: Double): Double { val k = x.coerceIn(0.0, 1.0); return k * k * (3 - 2 * k) }
