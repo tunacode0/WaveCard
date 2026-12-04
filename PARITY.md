@@ -31,6 +31,7 @@ Durum: ✅ var · ⏳ planlandı (port bekliyor) · ➖ bu platformda karşılı
 | Uygulama dili (Android 1.3.0-beta6): ilk açılışta İngilizce, Dil bölümünden Türkçe (Mac'teki Ayarlar › Genel › Dil ile aynı); tüm ekran/kart/bildirim metinleri iki dilli | ✅ | ⏳ | ✅ |
 | Yeni ana ekran tasarımı (Android 1.3.0-beta6): canlı kart önizlemesi, "Başlarken" izin adımları + ilerleme, gerçek kart önizlemeli tema şeridi, gruplu ayarlar (Ada / Genel), kayan dil seçici, katlanır tanılama | ➖ | ⏳ | ✅ |
 | Açılış animasyonu Apple Camera Control → kamera açılışı gibi (Android 1.3.0-beta7): kenardan kavisli siyah çıkıntı (~50 ms) → kenara bağlı büyüme (~80 ms) → ~150 ms'de kopma → sönümlü, sekmesiz oturma (~400 ms); içerik %45'ten sonra belirir; hap önce içe basılır; kapanış tersi | ➖ | ⏳ | ✅ |
+| Android 1.3.0-beta8: kart kameranın ALTINDA; kameranın içinden kartın kendi oranında küçük dikdörtgen olarak çıkıp oranı bozulmadan büyür (kapanışta geri girer); hareket bulanıklığı (hıza göre, yatay/dikey; Android 12+, yavaş cihazda kapalı); beyaz ışık + içerik belirirken beyaz parlama | ➖ | ⏳ | ✅ |
 | İlk açılış sorusu: "Sistem açılınca başlasın mı?" — yalnızca bir kez, 5 sn kilitli, kapatılamaz (1.0.2) | ✅ | ⏳ | ➖ (Android'de karşılığı yok) |
 | Kapaktan palet (k-means), kapaksız şarkı paleti (FNV-1a) | ✅ | ⏳ | ⏳ |
 | Renk uyumu (Analog/Tamamlayıcı/Üçlü/Monokrom, kapağı takip eden) | ✅ | ⏳ | ⏳ |

@@ -290,23 +290,28 @@ class IslandView(
     private var closeA0 = 1.0
     private var closeB0 = 1.0
     private val shapePath = Path()
+    private val bloomPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val veilPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    /** Kamera açılışında kartın ölçeği: kameranın içine sığan küçük dikdörtgenden (oran korunur) tam boyuta */
+    private fun cardScaleAt(cc: Double): Float {
+        val inside = 2 * hole.r * 0.85f
+        val s0 = minOf(inside / cardRect.width(), inside / cardRect.height())
+        return (s0 + (1 - s0) * cc).toFloat()
+    }
 
     private data class Stage(val a: Double, val b: Double, val c: Double)
 
     /** Açılış zaman çizelgesi (kamera deliği: a → b → c; hapta a ve b kullanılmaz) */
     private fun openingStage(el: Double): Stage {
         if (morphFrom != null) return Stage(1.0, 1.0, settle(el - 0.06, 0.40))
-        return Stage(easeOutCubic(el / 0.05), easeOutCubic((el - 0.03) / 0.08), settle(el - 0.06, 0.40))
+        return Stage(1.0, 1.0, settle(el - 0.02, 0.44))
     }
 
     /** Kapanış: içerik söner → şekil kenara geri döner (sönümlü) → boyun → çıkıntı kenara çekilir. Bitince null. */
     private fun closingStage(el: Double): Stage? {
         val cc = closeFrom * (1 - settle(el - 0.05, 0.30))
-        if (morphFrom != null) return if (el > 0.42) null else Stage(1.0, 1.0, cc)
-        val tB = 0.05 + if (closeFrom > 0.01) 0.28 else 0.0
-        val b = closeB0 * (1 - easeInCubic((el - tB) / 0.08))
-        val a = closeA0 * (1 - easeInCubic((el - tB - 0.06) / 0.07))
-        return if (el > tB + 0.14) null else Stage(a, b, if (el >= tB) 0.0 else cc)
+        return if (el > 0.42) null else Stage(1.0, 1.0, cc)
     }
     private var swallowGesture = false
     private var pressed = Hit.None
@@ -359,8 +364,44 @@ class IslandView(
                 else -> { spectrum.analyze(); BandLevels() }
             }
             engine.step(t, levels, 1.0, renderer.spec.flowSpeed)
+            updateMotionBlur(t)
             invalidate()
         }
+    }
+
+    private var blurOn = false
+
+    /**
+     * Hareket bulanıklığı: kart hızlı büyürken hızı oranında bulanık, yavaşlarken netleşir. Yatay/dikey ayrı (gidiş yönüne göre).
+     * Android 12+'nın yerleşik bulanıklığı; yavaş telefonlarda kapalı (FramePacer).
+     */
+    private fun updateMotionBlur(t: Double) {
+        if (Build.VERSION.SDK_INT < 31) return
+        val animating = phase == Phase.Opening || phase == Phase.Closing
+        if (!animating || FramePacer.deviceSlow) {
+            if (blurOn) { setRenderEffect(null); blurOn = false }
+            return
+        }
+        val scale = ProbeState.animScale
+        val el = (t - phaseStart) / scale
+        val dt = 0.008
+        fun c(e: Double): Double = (if (phase == Phase.Opening) openingStage(e).c else closingStage(e)?.c) ?: 0.0
+        val dc = kotlin.math.abs(c(el) - c(el - dt)) / dt / scale   // 1/sn (gerçek zaman)
+        val (sx, sy) = if (morphFrom != null) {
+            val from = morphFrom!!
+            (cardRect.width() - from.width()) / 2f to (cardRect.height() - from.height()).toFloat()
+        } else {
+            (kotlin.math.abs(cardRect.exactCenterX() - hole.cx) + cardRect.width() / 2f) to
+                (kotlin.math.abs(cardRect.exactCenterY() - hole.cy) + cardRect.height() / 2f)
+        }
+        val shutter = 1f / 180f
+        val maxR = 12 * d
+        val rx = (dc.toFloat() * sx * shutter).coerceIn(0f, maxR)
+        val ry = (dc.toFloat() * sy * shutter).coerceIn(0f, maxR)
+        if (rx + ry > 0.8f) {
+            setRenderEffect(android.graphics.RenderEffect.createBlurEffect(maxOf(rx, 0.01f), maxOf(ry, 0.01f), android.graphics.Shader.TileMode.DECAL))
+            blurOn = true
+        } else if (blurOn) { setRenderEffect(null); blurOn = false }
     }
 
     /** Delik değişti (otomatik algılama ya da kullanıcının ayarı). preview: konumu birkaç saniye halkayla göster */
@@ -402,16 +443,11 @@ class IslandView(
             hole.cx > screenW * 2 / 3f -> screenW - (8 * d).toInt() - w
             else -> (screenW - w) / 2
         }
-        val top = (6 * d).toInt()
+        // Kart kameranın ALTINDA durur (kamerayla birleşik değil); pencere, kartın kameradan çıkışı için en üstten başlar
+        val top = (hole.cy + hole.r + 10 * d).toInt()
         cardRect = Rect(left, top, left + w, top + h)
-        windowRect = Rect(maxOf(0, left - margin), 0, minOf(screenW, left + w + margin), maxOf(top + h + margin, touchRect.bottom))
-        // Üst satır kameradan kaçsın: deliği (+ pay) kartın taban koordinatına çevir
-        val f = w / spec.layout.baseW
-        val pad = 6 * d
-        renderer.avoid = RectF(
-            (hole.cx - hole.r - pad - left) / f, (hole.cy - hole.r - pad - top) / f,
-            (hole.cx + hole.r + pad - left) / f, (hole.cy + hole.r + pad - top) / f,
-        )
+        windowRect = Rect(maxOf(0, left - margin), 0, minOf(screenW, left + w + margin), top + h + margin)
+        renderer.avoid = null   // kamera kartın üstünde: üst satır normal yerinde
     }
 
     /** Kilit ekranı hapından aç: [from] hapın ekrandaki yeri, kart hapın altına ([bottom]) yaslanır */
@@ -512,6 +548,7 @@ class IslandView(
     }
 
     private fun finishClose() {
+        if (blurOn && Build.VERSION.SDK_INT >= 31) { setRenderEffect(null); blurOn = false }
         keepScreenOn = false
         phase = Phase.Hidden
         spectrum.stop()
@@ -590,26 +627,16 @@ class IslandView(
             buildShape(shapePath, shapeRect, rr, rr, 0f)
             det = cc
         } else {
-            // Kamera deliği: üst kenardan çıkıntı → boyun → kopma
-            val wA = 2 * hole.r + 26 * d
-            val hA = hole.cy + hole.r + 7 * d
-            val wB = maxOf(wA * 2f, cardRect.width() * 0.40f)
-            val hB = maxOf(hA * 1.7f, cardRect.height() * 0.36f)
-            val bw = lerp(lerp(wA * 0.55f, wA, st.a), wB, st.b)
-            val bh = lerp(lerp(0f, hA, st.a), hB, st.b)
-            if (bh < 1f) return
-            val bcx = hole.cx.coerceIn(bw / 2 + 6 * d, screenW - bw / 2 - 6 * d)
-            val attachPart = (cc / 0.30).coerceIn(0.0, 1.0)
-            det = ((cc - 0.30) / 0.70).coerceIn(0.0, 1.0)
-            val left = lerp(bcx - bw / 2, cardRect.left.toFloat(), cc)
-            val right = lerp(bcx + bw / 2, cardRect.right.toFloat(), cc)
-            val bottom = lerp(bh, cardRect.bottom.toFloat(), cc)
-            val top = lerp(0f, cardRect.top.toFloat(), det)
-            shapeRect.set(left - winX, top - winY, right - winX, bottom - winY)
-            // Kenara bağlantıdaki içbükey kavis (Apple'da belirgin: çerçeve ekrana taşıyor gibi)
-            val fillet = minOf(14 * d, bh * 0.5f, bw * 0.18f) * (1 - attachPart).toFloat() * st.a.toFloat()
-            val rb = lerp(minOf(bh * 0.48f, bw * 0.3f), bigR, cc)
-            buildShape(shapePath, shapeRect, bigR * det.toFloat(), rb, fillet)
+            // Kamera deliği: kart kendi oranında küçücük bir dikdörtgen olarak kameranın İÇİNDEN çıkar ve
+            // oranı hiç bozulmadan büyüyerek kameranın altındaki yerine gider (kapanırken aynı yoldan geri girer)
+            val sc = cardScaleAt(cc)
+            val cx = lerp(hole.cx, cardRect.exactCenterX(), cc)
+            val cy = lerp(hole.cy, cardRect.exactCenterY(), cc)
+            val w = cardRect.width() * sc; val h = cardRect.height() * sc
+            shapeRect.set(cx - w / 2 - winX, cy - h / 2 - winY, cx + w / 2 - winX, cy + h / 2 - winY)
+            val rr = bigR * sc
+            buildShape(shapePath, shapeRect, rr, rr, 0f)
+            det = cc
         }
         if (shapeRect.width() < 2 || shapeRect.height() < 1) return
         val radius = bigR   // içerik kırpma ve gölge için yaklaşık
@@ -623,10 +650,25 @@ class IslandView(
             }
         }
         c.drawPath(shapePath, black)
+        // (beyaz parlama içeriğin üstüne aşağıda çizilir)
 
         // Kamera adası: siyah delikten çıkar → arka plan sonradan belirir. Kilit hapı zaten temalı:
         // arka plan baştan sona görünür (kapanırken siyaha dönmesin, hapa kesintisiz dönüşsün)
-        val body = smoothstep((cc - 0.45) / 0.35)
+        val body = if (pill) smoothstep((cc - 0.45) / 0.35) else smoothstep((cc - 0.22) / 0.33)
+        val cardSc = if (pill) 1f else cardScaleAt(cc)
+        // Beyazlık (Apple'da şekil açılırken etrafında beyaz ışık, içerik belirirken kısa beyaz parlama)
+        val glowK = (sin(Math.PI * ((cc - 0.04) / 0.8).coerceIn(0.0, 1.0)).let { it * it }).toFloat()
+        if (glowK > 0.01f) {
+            val gx = shapeRect.centerX(); val gy = shapeRect.centerY()
+            val gr = maxOf(shapeRect.width(), shapeRect.height()) * 0.78f + 24 * d
+            bloomPaint.shader = android.graphics.RadialGradient(gx, gy, gr,
+                intArrayOf(Color.argb((80 * glowK).toInt(), 255, 255, 255), Color.argb((28 * glowK).toInt(), 255, 255, 255), Color.TRANSPARENT),
+                floatArrayOf(0f, 0.55f, 1f), android.graphics.Shader.TileMode.CLAMP)
+            c.drawCircle(gx, gy, gr, bloomPaint)
+            bloomPaint.shader = null
+        }
+        val contentLeft = if (pill) (cardRect.left - winX).toFloat() else shapeRect.left
+        val contentTop = if (pill) (cardRect.top - winY).toFloat() else shapeRect.top
         if (pill && body < 0.995) {
             // Hap zaten temalı: arka planı baştan görünür (siyaha dönmesin), yalnızca içerik sonradan belirir
             c.save(); c.clipPath(shapePath)
@@ -640,11 +682,17 @@ class IslandView(
             c.save()
             if (!settled) c.clipPath(shapePath)
             if (body < 0.995) c.saveLayerAlpha(shapeRect, (body * 255).toInt())
-            c.translate((cardRect.left - winX).toFloat(), (cardRect.top - winY).toFloat())
-            c.scale(f, f)
+            c.translate(contentLeft, contentTop)
+            c.scale(f * cardSc, f * cardSc)
             renderer.draw(c, np, t, appear, pressed, scrub)
             if (body < 0.995) c.restore()
             c.restore()
+        }
+        // İçerik siyahtan belirirken kısa beyaz parlama
+        val veil = (sin(Math.PI * ((cc - 0.16) / 0.5).coerceIn(0.0, 1.0)).toFloat()) * if (phase == Phase.Closing) 0.5f else 1f
+        if (veil > 0.01f) {
+            veilPaint.color = Color.argb((78 * veil).toInt(), 255, 255, 255)
+            c.drawPath(shapePath, veilPaint)
         }
     }
 
