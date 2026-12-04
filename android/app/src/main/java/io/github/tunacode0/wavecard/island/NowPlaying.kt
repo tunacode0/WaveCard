@@ -177,11 +177,10 @@ class NowPlaying(private val context: Context) {
         artwork = scaled(art, 512)
         blurredArt = artwork?.let { blurCheap(it) }
         trackVersion++
+        // Palet hemen (40×40 küçük k-means, ~1–2 ms): yeni açılan kart ilk karede varsayılan renklerle başlayıp
+        // sonra gerçek renklere atlamasın (haptan açılan kart her seferinde yeni oluşturuluyor)
         val image = artwork
-        worker.execute {
-            val pal = image?.let { runCatching { Palette.extract(it) }.getOrNull() } ?: Palette.forTrack("$t|$a")
-            if (trackKey == key) setPalette(pal)
-        }
+        setPalette(image?.let { runCatching { Palette.extract(it) }.getOrNull() } ?: Palette.forTrack("$t|$a"))
     }
 
     private fun setPalette(p: List<Rgb>) {

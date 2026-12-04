@@ -170,6 +170,9 @@ class ProbeIslandService : AccessibilityService() {
     }
 }
 
+/** Açılış ışık halesi: (genişleme dp, saydamlık) — pencere payına (24 dp) sığar */
+private val HALO_STEPS = listOf(20f to 8, 15f to 12, 10f to 18, 6f to 26, 3f to 34)
+
 /** Ucuz gölge: (genişleme dp, saydamlık) katmanları — her karede bulanıklaştırma yok */
 private val SHADOW_STEPS = listOf(14f to 10, 9f to 16, 5f to 24, 2f to 30)
 
@@ -277,7 +280,8 @@ class IslandView(
     var touchRect = Rect(); private set
     var cardRect = Rect(); private set
     var windowRect = Rect(); private set
-    private val margin = (14 * d).toInt()
+    /** Kartın çevresindeki pencere payı: gölge, ışık halesi ve hareket bulanıklığı kenarda kesilmesin */
+    private val margin = (24 * d).toInt()
 
     private var winX = 0; private var winY = 0
     fun windowOrigin(x: Int, y: Int) { winX = x; winY = y; invalidate() }
@@ -291,6 +295,7 @@ class IslandView(
     private var closeB0 = 1.0
     private val shapePath = Path()
     private val bloomPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val haloRect = RectF()
     private val veilPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     /** Kamera açılışında kartın ölçeği: kameranın içine sığan küçük dikdörtgenden (oran korunur) tam boyuta */
@@ -615,6 +620,7 @@ class IslandView(
         val bigR = (renderer.spec.cornerRadius * f).toFloat()
         fun lerp(a: Float, b: Float, k: Double) = (a + (b - a) * k).toFloat()
         val det: Double   // kenardan kopma (0 = bağlı, 1 = kart yerinde)
+        var shapeR = bigR // şeklin o anki köşe yarıçapı (ışık halesi için)
         if (pill) {
             // Hap: önce tuş gibi hafifçe içe basılır, sonra aynı eğriyle karta açılır
             val from = morphFrom!!
@@ -624,6 +630,7 @@ class IslandView(
             shapeRect.set(lerp(fl, cardRect.left.toFloat(), cc) - winX, lerp(ft, cardRect.top.toFloat(), cc) - winY,
                 lerp(fl + fw, cardRect.right.toFloat(), cc) - winX, lerp(ft + fh, cardRect.bottom.toFloat(), cc) - winY)
             val rr = lerp(morphFromRadius * (1 - press), bigR, cc)
+            shapeR = rr
             buildShape(shapePath, shapeRect, rr, rr, 0f)
             det = cc
         } else {
@@ -635,6 +642,7 @@ class IslandView(
             val w = cardRect.width() * sc; val h = cardRect.height() * sc
             shapeRect.set(cx - w / 2 - winX, cy - h / 2 - winY, cx + w / 2 - winX, cy + h / 2 - winY)
             val rr = bigR * sc
+            shapeR = rr
             buildShape(shapePath, shapeRect, rr, rr, 0f)
             det = cc
         }
@@ -657,15 +665,16 @@ class IslandView(
         val body = if (pill) smoothstep((cc - 0.45) / 0.35) else smoothstep((cc - 0.22) / 0.33)
         val cardSc = if (pill) 1f else cardScaleAt(cc)
         // Beyazlık (Apple'da şekil açılırken etrafında beyaz ışık, içerik belirirken kısa beyaz parlama)
-        val glowK = (sin(Math.PI * ((cc - 0.04) / 0.8).coerceIn(0.0, 1.0)).let { it * it }).toFloat()
+        // Yalnızca AÇILIŞTA (kapanırken yok). Pencereye sığan yumuşak hale: şeklin çevresinde genişleyen
+        // saydam katmanlar — büyük daire pencere kenarında düz çizgiyle kesilip kutu gibi görünüyordu
+        val glowK = if (phase == Phase.Closing) 0f else (sin(Math.PI * ((cc - 0.04) / 0.8).coerceIn(0.0, 1.0)).let { it * it }).toFloat()
         if (glowK > 0.01f) {
-            val gx = shapeRect.centerX(); val gy = shapeRect.centerY()
-            val gr = maxOf(shapeRect.width(), shapeRect.height()) * 0.78f + 24 * d
-            bloomPaint.shader = android.graphics.RadialGradient(gx, gy, gr,
-                intArrayOf(Color.argb((80 * glowK).toInt(), 255, 255, 255), Color.argb((28 * glowK).toInt(), 255, 255, 255), Color.TRANSPARENT),
-                floatArrayOf(0f, 0.55f, 1f), android.graphics.Shader.TileMode.CLAMP)
-            c.drawCircle(gx, gy, gr, bloomPaint)
-            bloomPaint.shader = null
+            val rr = minOf(shapeR, shapeRect.width() / 2, shapeRect.height() / 2)
+            for ((grow, a) in HALO_STEPS) {
+                bloomPaint.color = Color.argb((a * glowK).toInt(), 255, 255, 255)
+                haloRect.set(shapeRect.left - grow * d, shapeRect.top - grow * d, shapeRect.right + grow * d, shapeRect.bottom + grow * d)
+                c.drawRoundRect(haloRect, rr + grow * d, rr + grow * d, bloomPaint)
+            }
         }
         val contentLeft = if (pill) (cardRect.left - winX).toFloat() else shapeRect.left
         val contentTop = if (pill) (cardRect.top - winY).toFloat() else shapeRect.top
@@ -689,7 +698,8 @@ class IslandView(
             c.restore()
         }
         // İçerik siyahtan belirirken kısa beyaz parlama
-        val veil = (sin(Math.PI * ((cc - 0.16) / 0.5).coerceIn(0.0, 1.0)).toFloat()) * if (phase == Phase.Closing) 0.5f else 1f
+        // İçerik belirirken beyaz parlama — yalnızca açılışta
+        val veil = if (phase == Phase.Closing) 0f else sin(Math.PI * ((cc - 0.16) / 0.5).coerceIn(0.0, 1.0)).toFloat()
         if (veil > 0.01f) {
             veilPaint.color = Color.argb((78 * veil).toInt(), 255, 255, 255)
             c.drawPath(shapePath, veilPaint)
