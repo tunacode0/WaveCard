@@ -285,6 +285,30 @@ private fun buildShape(p: Path, r: RectF, topR: Float, bottomR: Float, fillet: F
     p.close()
 }
 
+/**
+ * Kilit hapından açılan kart — Apple'ın yayı (SwiftUI Spring(duration:bounce:), WWDC23 "Animate with springs" /
+ * "Explore SwiftUI animation"): açılış, Dynamic Island'ın "bilinçli esnekliği" için çok hafif sekmeli (~%1,5 taşma);
+ * kapanış sıçramasız ve daha kısa ("insanları bekletme" — HIG Motion).
+ */
+private const val PILL_OPEN_D = 0.50
+private const val PILL_OPEN_BOUNCE = 0.20
+private const val PILL_CLOSE_D = 0.40
+
+/**
+ * Apple yayının hedefe göre sapması: ω = 2π/duration, sönüm oranı ζ = 1 − bounce (kütle 1, sertlik ω², sönüm 2ζω).
+ * [y0] başlangıç sapması, [v0] başlangıç hızı (birim/sn): yarıda kesilen animasyon hızını koruyarak yeni hedefe döner.
+ */
+private fun appleSpring(t: Double, y0: Double, v0: Double, duration: Double, bounce: Double): Double {
+    if (t <= 0) return y0
+    val w = 2 * PI / duration
+    val z = (1 - bounce).coerceIn(0.0, 1.0)
+    return if (z >= 0.9999) exp(-w * t) * (y0 + (v0 + w * y0) * t)
+    else {
+        val wd = w * sqrt(1 - z * z)
+        exp(-z * w * t) * (y0 * cos(wd * t) + (v0 + z * w * y0) / wd * sin(wd * t))
+    }
+}
+
 /** Sönümlü yay (SwiftUI .spring(response:dampingFraction:) ile aynı eğri) */
 private fun spring(t: Double, response: Double, damping: Double): Double {
     if (t <= 0) return 0.0
@@ -365,6 +389,25 @@ class IslandView(
     private fun openingStage(el: Double): Stage = Stage(1.0, 1.0, settle(el - 0.02, 0.44))
 
     /** Kapanış: içerik söner → şekil kenara geri döner (sönümlü) → boyun → çıkıntı kenara çekilir. Bitince null. */
+    /** İçeriğin bulanıktan nete gelişi için ayrı çizim düğümü (Android 10+) */
+    private val contentNode: android.graphics.RenderNode? =
+        if (Build.VERSION.SDK_INT >= 29) android.graphics.RenderNode("wcContent") else null
+
+    /** Kapanış başlarken kartın hızı (hap kartı: yarıda kesilen açılışın hızı korunur) */
+    private var closeV0 = 0.0
+    private fun pillOpenCc(el: Double) = 1 + appleSpring(el - 0.02, -1.0, 0.0, PILL_OPEN_D, PILL_OPEN_BOUNCE)
+    private fun pillCloseCc(el: Double): Double? {
+        val x = appleSpring(el, closeFrom, closeV0, PILL_CLOSE_D, 0.0)
+        return if ((el > 0.08 && x < 0.012) || el > 0.8) null else x.coerceAtLeast(0.0)
+    }
+
+    /** Kartın o anki açıklığı: 0 kaynağın içinde … 1 yerinde (hap kartında esneme ile çok az aşabilir); kapanış bitti → null */
+    private fun ccAt(el: Double): Double? {
+        val pill = morphFrom != null
+        return if (phase == Phase.Closing) { if (pill) pillCloseCc(el) else closingStage(el)?.c }
+        else { if (pill) pillOpenCc(el) else openingStage(el).c }
+    }
+
     private fun closingStage(el: Double): Stage? {
         val cc = closeFrom * (1 - settle(el - 0.05, 0.30))
         return if (el > 0.42) null else Stage(1.0, 1.0, cc)
@@ -441,7 +484,7 @@ class IslandView(
         val scale = ProbeState.animScale
         val el = (t - phaseStart) / scale
         val dt = 0.008
-        fun c(e: Double): Double = (if (phase == Phase.Opening) openingStage(e).c else closingStage(e)?.c) ?: 0.0
+        fun c(e: Double): Double = ccAt(e) ?: 0.0
         val dc = kotlin.math.abs(c(el) - c(el - dt)) / dt / scale   // 1/sn (gerçek zaman)
         val sx = kotlin.math.abs(cardRect.exactCenterX() - originX()) + cardRect.width() / 2f
         val sy = kotlin.math.abs(cardRect.exactCenterY() - originY()) + cardRect.height() / 2f
@@ -544,9 +587,19 @@ class IslandView(
 
     fun close(silent: Boolean = false) {
         if (!isOpen) return
-        // Açılış yarıda kesildiyse kapanış o andaki şekilden başlasın
-        val s0 = if (phase == Phase.Opening) openingStage((now() - phaseStart) / ProbeState.animScale) else Stage(1.0, 1.0, 1.0)
-        closeA0 = s0.a; closeB0 = s0.b; closeFrom = s0.c
+        // Açılış yarıda kesildiyse kapanış o andaki şekilden başlasın; hap kartında o anki HIZ da korunur
+        // (Apple yayları kesilince hızı koruyarak yeni hedefe döner — durup geri dönmez)
+        val el0 = (now() - phaseStart) / ProbeState.animScale
+        if (morphFrom != null) {
+            if (phase == Phase.Opening) {
+                val dt = 0.004
+                closeFrom = pillOpenCc(el0); closeV0 = (pillOpenCc(el0) - pillOpenCc(el0 - dt)) / dt
+            } else { closeFrom = 1.0; closeV0 = 0.0 }
+            closeA0 = 1.0; closeB0 = 1.0
+        } else {
+            val s0 = if (phase == Phase.Opening) openingStage(el0) else Stage(1.0, 1.0, 1.0)
+            closeA0 = s0.a; closeB0 = s0.b; closeFrom = s0.c; closeV0 = 0.0
+        }
         waveEl = (now() - phaseStart) / ProbeState.animScale
         phase = Phase.Closing; phaseStart = now()
         setCovered(false)
@@ -599,10 +652,26 @@ class IslandView(
             phase = Phase.Opening; phaseStart = now() - ms / 1000.0 * ProbeState.animScale
             shot("${prefix}_open_%03d.png".format(ms), ms / 1000f)
         }
-        closeFrom = 1.0; closeA0 = 1.0; closeB0 = 1.0; waveEl = 5.0
+        closeFrom = 1.0; closeA0 = 1.0; closeB0 = 1.0; closeV0 = 0.0; waveEl = 5.0
         for (ms in intArrayOf(0, 60, 120, 200, 300, 360, 400, 440)) {
             phase = Phase.Closing; phaseStart = now() - ms / 1000.0 * ProbeState.animScale
-            if (closingStage(ms / 1000.0) != null) shot("${prefix}_close_%03d.png".format(ms), -1f)
+            if (ccAt(ms / 1000.0) != null) shot("${prefix}_close_%03d.png".format(ms), -1f)
+        }
+        if (pill) {
+            // Hap kartı: açılış eğrisi + açılış 150 ms'de kesilip kapanınca (hız korunur) — sayısal iz ve kareler
+            val sb = StringBuilder("el_ms\tacilis\n")
+            for (ms in 0..900 step 20) { phase = Phase.Opening; sb.append("$ms\t${"%.4f".format(ccAt(ms / 1000.0))}\n") }
+            phase = Phase.Opening
+            val dt = 0.004
+            closeFrom = pillOpenCc(0.15); closeV0 = (pillOpenCc(0.15) - pillOpenCc(0.15 - dt)) / dt
+            sb.append("\nkesilme: 150 ms, cc=${"%.4f".format(closeFrom)}, hiz=${"%.3f".format(closeV0)}/sn\nel_ms\tkapanis\n")
+            for (ms in 0..600 step 20) { phase = Phase.Closing; sb.append("${150 + ms}\t${ccAt(ms / 1000.0)?.let { "%.4f".format(it) } ?: "bitti"}\n") }
+            java.io.File(dir, "pill_trace.txt").writeText(sb.toString())
+            for (ms in intArrayOf(0, 40, 80, 140, 220)) {
+                phase = Phase.Closing; phaseStart = now() - ms / 1000.0 * ProbeState.animScale
+                if (ccAt(ms / 1000.0) != null) shot("pill_interrupt_%03d.png".format(ms), -1f)
+            }
+            closeV0 = 0.0
         }
         dumping = false
         phase = keep.first; phaseStart = keep.second; waitingForWindow = keep.third
@@ -667,12 +736,11 @@ class IslandView(
         // Apple Camera Control → kamera açılışı (kare kare incelendi):
         //  a: kenardan siyah çıkıntı (0–70 ms) · b: kenara kavisli boyunla bağlı büyüme (50–150 ms)
         //  c: kopup karta açılma, sönümlü yay — sekme yok (~400 ms) · içerik %45'ten sonra siyahtan belirir
-        val st = when (phase) {
-            Phase.Opening -> openingStage(el).also { if (el > 0.85) { phase = Phase.Open; setCovered(true) } }
-            Phase.Closing -> closingStage(el) ?: run { finishClose(); return }
-            else -> Stage(1.0, 1.0, 1.0)
+        val cc: Double = when (phase) {
+            Phase.Opening -> (ccAt(el) ?: 1.0).also { if (el > (if (pill) 0.95 else 0.85)) { phase = Phase.Open; setCovered(true) } }
+            Phase.Closing -> ccAt(el) ?: run { finishClose(); return }
+            else -> 1.0
         }
-        val cc = st.c
         // Beyaz ışık: kart büyümeye başladığı an çıktığı noktadan ekrana yayılan, yayıldıkça sönen yumuşak bir dalga.
         // Yalnızca açılışta (kapanış açılışı yarıda keserse dalga hızla söner)
         val closingNow = phase == Phase.Closing
@@ -736,7 +804,21 @@ class IslandView(
             renderer.drawThemeBackground(c, np, t, renderer.baseW, renderer.baseH)
             c.restore()
         }
-        if (body > 0) {
+        val node = contentNode
+        if (body > 0 && pill && body < 0.995 && node != null && Build.VERSION.SDK_INT >= 31 && c.isHardwareAccelerated &&
+            !FramePacer.deviceSlow && width > 0 && height > 0) {
+            // Apple'ın blurReplace geçişi: içerik saydam ve bulanıktan nete gelir (kapanırken tersi); ölçeği kap taşır
+            node.setPosition(0, 0, width, height)
+            val rc = node.beginRecording(width, height)
+            rc.translate(contentLeft, contentTop)
+            rc.scale(f * cardSc, f * cardSc)
+            renderer.draw(rc, np, t, appear, pressed, scrub)
+            node.endRecording()
+            val br = ((1 - body) * 12 * d).toFloat()
+            node.setRenderEffect(if (br > 0.5f) android.graphics.RenderEffect.createBlurEffect(br, br, android.graphics.Shader.TileMode.DECAL) else null)
+            node.setAlpha(body.toFloat())
+            c.save(); c.clipPath(shapePath); c.drawRenderNode(node); c.restore()
+        } else if (body > 0) {
             val settled = phase == Phase.Open
             c.save()
             if (!settled) c.clipPath(shapePath)
