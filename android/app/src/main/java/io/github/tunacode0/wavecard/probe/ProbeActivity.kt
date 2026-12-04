@@ -113,6 +113,8 @@ class ProbeActivity : ComponentActivity() {
             ProbeState.demoTheme = i.getStringExtra("anim_dump")
             ProbeState.animDump?.invoke(i.getBooleanExtra("anim_pill", false)); return
         }
+        // Geliştirme (adb): adayı seçili temayla aç (ekran kaydıyla animasyonu incelemek için; tema değişmez)
+        if (i.getBooleanExtra("anim_open", false)) { ProbeState.openIsland?.invoke(); return }
         // Geliştirme (adb): ağır çekim
         if (i.hasExtra("anim_slow")) ProbeState.animScale = i.getIntExtra("anim_slow", 1).coerceAtLeast(1).toDouble()
         // Geliştirme (adb): güncellemeyi denetle

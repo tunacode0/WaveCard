@@ -52,6 +52,8 @@ class ProbeIslandService : AccessibilityService() {
     private var view: IslandView? = null
     private var params: WindowManager.LayoutParams? = null
     private var lockPill: io.github.tunacode0.wavecard.island.LockPillController? = null
+    /** Açılıştaki beyaz perde (Apple Camera Control): tüm pencerelerimizin ALTINDA */
+    private var wash: io.github.tunacode0.wavecard.island.WashView? = null
 
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key in HoleConfig.keys) {
@@ -65,7 +67,14 @@ class ProbeIslandService : AccessibilityService() {
         val w = getSystemService(WindowManager::class.java)
         wm = w
         val hole = HoleConfig.current(this)
+        // Perde penceresi ÖNCE eklenir: sonra eklenen ada, hap ve hap kartı hep onun üstünde kalır
+        runCatching {
+            val wv = io.github.tunacode0.wavecard.island.WashView(this)
+            w.addView(wv, io.github.tunacode0.wavecard.island.WashView.params(this))
+            wash = wv
+        }
         val v = IslandView(this, onOpenChange = { open -> place(open) })
+        v.onWash = { wash?.setLevel(it) }
         v.setHole(hole, preview = false)
         view = v
         val p = WindowManager.LayoutParams(
@@ -122,6 +131,7 @@ class ProbeIslandService : AccessibilityService() {
         }, registerHooks = false)
         card = v
         v.onCovered = covered
+        v.onWash = { wash?.setLevel(it) }
         v.setHole(HoleConfig.current(this), preview = false)
         v.prepareFrom(from, bottom)
         val r = v.windowRect
@@ -167,12 +177,14 @@ class ProbeIslandService : AccessibilityService() {
         lockPill?.stop(); lockPill = null
         view?.let { v -> v.release(); try { wm?.removeView(v) } catch (_: Throwable) {} }
         view = null
+        wash?.let { runCatching { wm?.removeView(it) } }
+        wash = null
         return super.onUnbind(intent)
     }
 }
 
-/** Açılış ışık halesi: (genişleme dp, saydamlık) — pencere payına (24 dp) sığar */
-private val HALO_STEPS = listOf(20f to 8, 15f to 12, 10f to 18, 6f to 26, 3f to 34)
+/** Açılıştaki beyaz perdenin tepe saydamlığı — Apple'ın videosunda ölçülen (duvar kâğıdı 135 → 158 ≈ %20) */
+private const val WASH_PEAK = 0.20f
 
 /** Ucuz gölge: (genişleme dp, saydamlık) katmanları — her karede bulanıklaştırma yok */
 private val SHADOW_STEPS = listOf(14f to 10, 9f to 16, 5f to 24, 2f to 30)
@@ -281,7 +293,7 @@ class IslandView(
     var touchRect = Rect(); private set
     var cardRect = Rect(); private set
     var windowRect = Rect(); private set
-    /** Kartın çevresindeki pencere payı: gölge, ışık halesi ve hareket bulanıklığı kenarda kesilmesin */
+    /** Kartın çevresindeki pencere payı: gölge ve hareket bulanıklığı kenarda kesilmesin */
     private val margin = (24 * d).toInt()
 
     private var winX = 0; private var winY = 0
@@ -295,9 +307,12 @@ class IslandView(
     private var closeA0 = 1.0
     private var closeB0 = 1.0
     private val shapePath = Path()
-    private val bloomPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val haloRect = RectF()
-    private val veilPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** Açılıştaki beyaz perdenin seviyesini bildirir (perde ayrı, tam ekran bir pencerede, kartın altında) */
+    var onWash: ((Float) -> Unit)? = null
+    private var washNow = 0f
+    private var washFrom = 0f
+    /** Geliştirme dökümü: perde ayrı pencere yerine karenin kendisine çizilir */
+    private var dumping = false
 
     /**
      * Kartın ölçeği: çıktığı yerin (kamera deliği ya da kilit ekranı hapı) içine sığan küçük dikdörtgenden
@@ -505,6 +520,7 @@ class IslandView(
         // Açılış yarıda kesildiyse kapanış o andaki şekilden başlasın
         val s0 = if (phase == Phase.Opening) openingStage((now() - phaseStart) / ProbeState.animScale) else Stage(1.0, 1.0, 1.0)
         closeA0 = s0.a; closeB0 = s0.b; closeFrom = s0.c
+        washFrom = washNow
         phase = Phase.Closing; phaseStart = now()
         setCovered(false)
         pressed = Hit.None; scrub = null; holeGesture = false
@@ -547,15 +563,17 @@ class IslandView(
         }
         val prefix = if (pill) "pill" else "cam"
         waitingForWindow = false
+        dumping = true
         for (ms in intArrayOf(0, 20, 40, 70, 100, 130, 160, 200, 250, 300, 380, 480, 650)) {
             phase = Phase.Opening; phaseStart = now() - ms / 1000.0 * ProbeState.animScale
             shot("${prefix}_open_%03d.png".format(ms))
         }
-        closeFrom = 1.0; closeA0 = 1.0; closeB0 = 1.0
+        closeFrom = 1.0; closeA0 = 1.0; closeB0 = 1.0; washFrom = 0f
         for (ms in intArrayOf(0, 60, 120, 200, 300, 360, 400, 440)) {
             phase = Phase.Closing; phaseStart = now() - ms / 1000.0 * ProbeState.animScale
             if (closingStage(ms / 1000.0) != null) shot("${prefix}_close_%03d.png".format(ms))
         }
+        dumping = false
         phase = keep.first; phaseStart = keep.second; waitingForWindow = keep.third
         winX = keepWin.first; winY = keepWin.second
         morphFrom = null; anchorBottom = null
@@ -566,6 +584,7 @@ class IslandView(
         if (blurOn && Build.VERSION.SDK_INT >= 31) { setRenderEffect(null); blurOn = false }
         keepScreenOn = false
         setCovered(false)
+        washNow = 0f; onWash?.invoke(0f)
         phase = Phase.Hidden
         spectrum.stop()
         onOpenChange(false)
@@ -620,6 +639,15 @@ class IslandView(
             else -> Stage(1.0, 1.0, 1.0)
         }
         val cc = st.c
+        // Apple'daki beyazlık: şeklin çevresinde hale değil, arkadaki ekranın tamamına eşit, yumuşak beyaz perde.
+        // Şekil büyümeye başlar başlamaz gelir (~110 ms), kart yerine otururken çekilir. Kapanışta yok
+        // (açılış yarıda kesilirse o anki seviyeden hızla söner).
+        washNow = when (phase) {
+            Phase.Closing -> washFrom * (1 - smoothstep(el / 0.12)).toFloat()
+            else -> WASH_PEAK * (smoothstep((el - 0.01) / 0.10) * (1 - smoothstep((el - 0.28) / 0.34))).toFloat()
+        }
+        if (dumping) { if (washNow > 0.002f) c.drawColor(Color.argb((washNow * 255).toInt(), 255, 255, 255)) }
+        else onWash?.invoke(washNow)
         if (phase == Phase.Closing) {
             val fade = (1 - el / 0.12).coerceIn(0.0, 1.0).toFloat()
             for (i in appear.indices) appear[i] = min(appear[i], fade)
@@ -638,7 +666,7 @@ class IslandView(
         val cy = lerp(originY(), cardRect.exactCenterY(), cc)
         val sw = cardRect.width() * sc; val shh = cardRect.height() * sc
         shapeRect.set(cx - sw / 2 - winX, cy - shh / 2 - winY, cx + sw / 2 - winX, cy + shh / 2 - winY)
-        val shapeR = bigR * sc   // şeklin o anki köşe yarıçapı (ışık halesi için)
+        val shapeR = bigR * sc   // şeklin o anki köşe yarıçapı
         buildShape(shapePath, shapeRect, shapeR, shapeR, 0f)
         val det = cc
         if (shapeRect.width() < 2 || shapeRect.height() < 1) return
@@ -659,24 +687,13 @@ class IslandView(
             }
         }
         c.drawPath(shapePath, black)
-        // (beyaz parlama içeriğin üstüne aşağıda çizilir)
 
         // Kamera adası: siyah delikten çıkar → arka plan sonradan belirir. Haptan çıkan kart baştan temalı:
         // arka plan küçükken de görünür (kapanırken siyaha dönmeden hapın içine geri girsin)
-        val body = if (pill) smoothstep((cc - 0.30) / 0.35) else smoothstep((cc - 0.22) / 0.33)
+        // Apple'da şekil büyürken ~200 ms simsiyah kalır; görüntü ancak şekil neredeyse tam boyuttayken (~%78 → %98)
+        // düşük kontrastla siyahtan belirir. Haptan çıkan kartın arka planı baştan görünür, yazılar aynı anda gelir
+        val body = if (pill) smoothstep((cc - 0.55) / 0.35) else smoothstep((cc - 0.78) / 0.20)
         val cardSc = sc
-        // Beyazlık (Apple'da şekil açılırken etrafında beyaz ışık, içerik belirirken kısa beyaz parlama)
-        // Yalnızca AÇILIŞTA (kapanırken yok). Pencereye sığan yumuşak hale: şeklin çevresinde genişleyen
-        // saydam katmanlar — büyük daire pencere kenarında düz çizgiyle kesilip kutu gibi görünüyordu
-        val glowK = if (phase == Phase.Closing) 0f else (sin(Math.PI * ((cc - 0.04) / 0.8).coerceIn(0.0, 1.0)).let { it * it }).toFloat()
-        if (glowK > 0.01f) {
-            val rr = minOf(shapeR, shapeRect.width() / 2, shapeRect.height() / 2)
-            for ((grow, a) in HALO_STEPS) {
-                bloomPaint.color = Color.argb((a * glowK).toInt(), 255, 255, 255)
-                haloRect.set(shapeRect.left - grow * d, shapeRect.top - grow * d, shapeRect.right + grow * d, shapeRect.bottom + grow * d)
-                c.drawRoundRect(haloRect, rr + grow * d, rr + grow * d, bloomPaint)
-            }
-        }
         val contentLeft = shapeRect.left
         val contentTop = shapeRect.top
         if (pill && body < 0.995) {
@@ -698,13 +715,6 @@ class IslandView(
             renderer.draw(c, np, t, appear, pressed, scrub)
             if (body < 0.995) c.restore()
             c.restore()
-        }
-        // İçerik siyahtan belirirken kısa beyaz parlama
-        // İçerik belirirken beyaz parlama — yalnızca açılışta
-        val veil = if (phase == Phase.Closing) 0f else sin(Math.PI * ((cc - 0.16) / 0.5).coerceIn(0.0, 1.0)).toFloat()
-        if (veil > 0.01f) {
-            veilPaint.color = Color.argb((78 * veil).toInt(), 255, 255, 255)
-            c.drawPath(shapePath, veilPaint)
         }
         if (faded) c.restore()
     }
