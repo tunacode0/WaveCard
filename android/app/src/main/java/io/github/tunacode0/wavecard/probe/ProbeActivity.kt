@@ -107,6 +107,14 @@ class ProbeActivity : ComponentActivity() {
                 getSharedPreferences("wavecard", MODE_PRIVATE).edit().remove("device_slow").apply()
             }
         }
+        // Geliştirme (adb): animasyon karelerini dosyaya çiz (kamera deliği / hap)
+        if (i.hasExtra("anim_dump")) {
+            ProbeState.demo = DemoShots.track(1); io.github.tunacode0.wavecard.core.Lang.forceEnglish = true
+            ProbeState.demoTheme = i.getStringExtra("anim_dump")
+            ProbeState.animDump?.invoke(i.getBooleanExtra("anim_pill", false)); return
+        }
+        // Geliştirme (adb): ağır çekim
+        if (i.hasExtra("anim_slow")) ProbeState.animScale = i.getIntExtra("anim_slow", 1).coerceAtLeast(1).toDouble()
         // Geliştirme (adb): güncellemeyi denetle
         if (i.getBooleanExtra("check_update", false)) { io.github.tunacode0.wavecard.core.Updater.check(this, userInitiated = true); return }
         // README ekran görüntüsü modu (adb)

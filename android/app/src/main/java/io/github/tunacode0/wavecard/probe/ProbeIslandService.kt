@@ -208,6 +208,44 @@ class FramePacer {
 private const val OPEN_HOLD_MS = 220L
 private const val APP_HOLD_MS = 320L
 
+private fun easeOutCubic(x: Double) = 1 - (1 - x.coerceIn(0.0, 1.0)).let { it * it * it }
+private fun easeInCubic(x: Double) = x.coerceIn(0.0, 1.0).let { it * it * it }
+private fun smoothstep(x: Double) = x.coerceIn(0.0, 1.0).let { it * it * (3 - 2 * it) }
+/** Kritik sönümlü yay: sekmeden, yavaşlayarak oturur (Apple kamera açılışındaki gibi) */
+private fun settle(t: Double, response: Double) = spring(t, response, 1.0)
+
+/**
+ * Sıvı şekil: üst kenara bağlıyken ([fillet] > 0) köşelerde dışa doğru içbükey kavisler — çerçeve ekrana taşmış gibi;
+ * koptuktan sonra ([topR] > 0) dört köşesi yuvarlak kart. Köşeler kübik eğriyle (Apple'ın "sürekli" köşelerine yakın).
+ */
+private fun buildShape(p: Path, r: RectF, topR: Float, bottomR: Float, fillet: Float) {
+    val k = 0.55f   // yuvarlak köşe yaklaşığı
+    val rb = minOf(bottomR, r.width() / 2, r.height() / 2)
+    val rt = minOf(topR, r.width() / 2, r.height() / 2)
+    p.reset()
+    if (fillet > 0.5f) {
+        p.moveTo(r.left - fillet, r.top)
+        p.cubicTo(r.left - fillet * (1 - k), r.top, r.left, r.top + fillet * (1 - k), r.left, r.top + fillet)
+    } else {
+        p.moveTo(r.left, r.top + rt)
+    }
+    p.lineTo(r.left, r.bottom - rb)
+    p.cubicTo(r.left, r.bottom - rb * (1 - k), r.left + rb * (1 - k), r.bottom, r.left + rb, r.bottom)
+    p.lineTo(r.right - rb, r.bottom)
+    p.cubicTo(r.right - rb * (1 - k), r.bottom, r.right, r.bottom - rb * (1 - k), r.right, r.bottom - rb)
+    if (fillet > 0.5f) {
+        p.lineTo(r.right, r.top + fillet)
+        p.cubicTo(r.right, r.top + fillet * (1 - k), r.right + fillet * (1 - k), r.top, r.right + fillet, r.top)
+        p.lineTo(r.right + fillet, r.top - 2f); p.lineTo(r.left - fillet, r.top - 2f)
+    } else {
+        p.lineTo(r.right, r.top + rt)
+        p.cubicTo(r.right, r.top + rt * (1 - k), r.right - rt * (1 - k), r.top, r.right - rt, r.top)
+        p.lineTo(r.left + rt, r.top)
+        p.cubicTo(r.left + rt * (1 - k), r.top, r.left, r.top + rt * (1 - k), r.left, r.top + rt)
+    }
+    p.close()
+}
+
 /** Sönümlü yay (SwiftUI .spring(response:dampingFraction:) ile aynı eğri) */
 private fun spring(t: Double, response: Double, damping: Double): Double {
     if (t <= 0) return 0.0
@@ -249,6 +287,27 @@ class IslandView(
     val isOpen get() = phase == Phase.Opening || phase == Phase.Open
     private var phaseStart = 0.0
     private var closeFrom = 1.0
+    private var closeA0 = 1.0
+    private var closeB0 = 1.0
+    private val shapePath = Path()
+
+    private data class Stage(val a: Double, val b: Double, val c: Double)
+
+    /** Açılış zaman çizelgesi (kamera deliği: a → b → c; hapta a ve b kullanılmaz) */
+    private fun openingStage(el: Double): Stage {
+        if (morphFrom != null) return Stage(1.0, 1.0, settle(el - 0.06, 0.40))
+        return Stage(easeOutCubic(el / 0.05), easeOutCubic((el - 0.03) / 0.08), settle(el - 0.06, 0.40))
+    }
+
+    /** Kapanış: içerik söner → şekil kenara geri döner (sönümlü) → boyun → çıkıntı kenara çekilir. Bitince null. */
+    private fun closingStage(el: Double): Stage? {
+        val cc = closeFrom * (1 - settle(el - 0.05, 0.30))
+        if (morphFrom != null) return if (el > 0.42) null else Stage(1.0, 1.0, cc)
+        val tB = 0.05 + if (closeFrom > 0.01) 0.28 else 0.0
+        val b = closeB0 * (1 - easeInCubic((el - tB) / 0.08))
+        val a = closeA0 * (1 - easeInCubic((el - tB - 0.06) / 0.07))
+        return if (el > tB + 0.14) null else Stage(a, b, if (el >= tB) 0.0 else cc)
+    }
     private var swallowGesture = false
     private var pressed = Hit.None
     private var scrub: Float? = null
@@ -275,6 +334,7 @@ class IslandView(
 
     init {
         if (registerHooks) {
+            ProbeState.animDump = { pill -> post { dumpAnimation(pill) } }
             ProbeState.openIsland = { post { if (isOpen) close(silent = true); postDelayed({ open() }, 650) } }
             ProbeState.closeIsland = { post { close(silent = true) } }
         }
@@ -398,11 +458,57 @@ class IslandView(
 
     fun close(silent: Boolean = false) {
         if (!isOpen) return
-        closeFrom = if (phase == Phase.Opening) spring(now() - phaseStart, 0.5, 0.8).coerceAtMost(1.0) else 1.0
+        // Açılış yarıda kesildiyse kapanış o andaki şekilden başlasın
+        val s0 = if (phase == Phase.Opening) openingStage((now() - phaseStart) / ProbeState.animScale) else Stage(1.0, 1.0, 1.0)
+        closeA0 = s0.a; closeB0 = s0.b; closeFrom = s0.c
         phase = Phase.Closing; phaseStart = now()
         pressed = Hit.None; scrub = null; holeGesture = false
         handler.removeCallbacks(autoClose); handler.removeCallbacks(longPressApp)
         if (!silent) haptic(VibrationEffect.EFFECT_TICK)
+    }
+
+    /**
+     * Geliştirme: açılış ve kapanışın belirli anlarını (ms) pencere boyutunda PNG'ye çizer
+     * (Android/data/<paket>/files/anim/). Pencereye, zamanlayıcılara ve izinlere dokunmaz.
+     */
+    private fun dumpAnimation(pill: Boolean) {
+        val dir = java.io.File(context.getExternalFilesDir(null), "anim").apply { mkdirs() }
+        val keep = Triple(phase, phaseStart, waitingForWindow)
+        val keepWin = winX to winY
+        val id = ProbeState.demoTheme ?: prefs.getString("theme", ThemeSpec.waveCard.id)
+        val spec = ThemeSpec.all(context).firstOrNull { it.id == id } ?: ThemeSpec.waveCard
+        val dm = resources.displayMetrics
+        if (pill) {
+            val w = dm.widthPixels * 0.62f; val h = 62 * d
+            val l = (dm.widthPixels - w) / 2; val b = dm.heightPixels - 14 * d
+            morphFrom = RectF(l, b - h, l + w, b); morphFromRadius = h / 2; anchorBottom = b.toInt()
+        } else { morphFrom = null; anchorBottom = null }
+        layoutFor(spec)
+        val t0 = now()
+        np.refresh(t0); engine.snapColors(np.palette); engine.beginReveal(t0)
+        winX = windowRect.left; winY = windowRect.top
+        val bg = Paint().apply { color = Color.rgb(70, 74, 88) }
+        fun shot(name: String) {
+            val bmp = android.graphics.Bitmap.createBitmap(windowRect.width(), windowRect.height(), android.graphics.Bitmap.Config.ARGB_8888)
+            val cv = Canvas(bmp); cv.drawRect(0f, 0f, bmp.width.toFloat(), bmp.height.toFloat(), bg)
+            onDraw(cv)
+            java.io.File(dir, name).outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        val prefix = if (pill) "pill" else "cam"
+        waitingForWindow = false
+        for (ms in intArrayOf(0, 20, 40, 70, 100, 130, 160, 200, 250, 300, 380, 480, 650)) {
+            phase = Phase.Opening; phaseStart = now() - ms / 1000.0 * ProbeState.animScale
+            shot("${prefix}_open_%03d.png".format(ms))
+        }
+        closeFrom = 1.0; closeA0 = 1.0; closeB0 = 1.0
+        for (ms in intArrayOf(0, 60, 120, 200, 300, 360, 400, 440)) {
+            phase = Phase.Closing; phaseStart = now() - ms / 1000.0 * ProbeState.animScale
+            if (closingStage(ms / 1000.0) != null) shot("${prefix}_close_%03d.png".format(ms))
+        }
+        phase = keep.first; phaseStart = keep.second; waitingForWindow = keep.third
+        winX = keepWin.first; winY = keepWin.second
+        morphFrom = null; anchorBottom = null
+        ProbeState.log("Animasyon kareleri: ${dir.absolutePath}")
     }
 
     private fun finishClose() {
@@ -450,44 +556,65 @@ class IslandView(
             waitingForWindow = false
             phaseStart = t; t = now()
         }
-        val el = t - phaseStart
-        val pw: Double; val ph: Double
-        when (phase) {
-            Phase.Opening -> {
-                pw = spring(el, 0.42, 0.74)
-                ph = spring(el - 0.035, 0.52, 0.78)
-                if (el > 1.2) phase = Phase.Open
-            }
-            Phase.Closing -> {
-                pw = closeFrom * (1 - spring(el - 0.04, 0.34, 1.0))
-                ph = closeFrom * (1 - spring(el, 0.3, 1.0))
-                if (el > 0.55) { finishClose(); return }
-            }
-            else -> { pw = 1.0; ph = 1.0 }
+        val el = (t - phaseStart) / ProbeState.animScale
+        val pill = morphFrom != null
+        // Apple Camera Control → kamera açılışı (kare kare incelendi):
+        //  a: kenardan siyah çıkıntı (0–70 ms) · b: kenara kavisli boyunla bağlı büyüme (50–150 ms)
+        //  c: kopup karta açılma, sönümlü yay — sekme yok (~400 ms) · içerik %45'ten sonra siyahtan belirir
+        val st = when (phase) {
+            Phase.Opening -> openingStage(el).also { if (el > 0.85) phase = Phase.Open }
+            Phase.Closing -> closingStage(el) ?: run { finishClose(); return }
+            else -> Stage(1.0, 1.0, 1.0)
         }
+        val cc = st.c
         if (phase == Phase.Closing) {
-            val fade = (1 - el / 0.15).coerceIn(0.0, 1.0).toFloat()
+            val fade = (1 - el / 0.12).coerceIn(0.0, 1.0).toFloat()
             for (i in appear.indices) appear[i] = min(appear[i], fade)
         } else {
-            val delays = doubleArrayOf(0.12, 0.17, 0.24)
-            for (i in 0..2) appear[i] = spring(el - delays[i], 0.5, 0.85).toFloat()
+            for (i in 0..2) appear[i] = smoothstep((cc - 0.55 - 0.05 * i) / 0.3).toFloat()
         }
 
-        // Şekil: delikteki küçük daireden (ya da kilit ekranı hapından) karta (ekran → pencere koordinatı)
-        val hr = hole.r
-        val from = morphFrom ?: RectF(hole.cx - hr, hole.cy - hr, hole.cx + hr, hole.cy + hr)
-        val fromR = if (morphFrom != null) morphFromRadius else hr
-        fun lerp(a: Float, b: Float, k: Double) = (a + (b - a) * k).toFloat()
-        val l = lerp(from.left, cardRect.left.toFloat(), pw) - winX
-        val r = lerp(from.right, cardRect.right.toFloat(), pw) - winX
-        val tp = lerp(from.top, cardRect.top.toFloat(), ph) - winY
-        val b = lerp(from.bottom, cardRect.bottom.toFloat(), ph) - winY
-        if (r - l < 2 || b - tp < 2) return
         val f = cardRect.width() / renderer.baseW
-        val radius = lerp(fromR, (renderer.spec.cornerRadius * f).toFloat(), min(pw, ph))
-        shapeRect.set(l, tp, r, b)
+        val bigR = (renderer.spec.cornerRadius * f).toFloat()
+        fun lerp(a: Float, b: Float, k: Double) = (a + (b - a) * k).toFloat()
+        val det: Double   // kenardan kopma (0 = bağlı, 1 = kart yerinde)
+        if (pill) {
+            // Hap: önce tuş gibi hafifçe içe basılır, sonra aynı eğriyle karta açılır
+            val from = morphFrom!!
+            val press = if (phase == Phase.Opening) sin(Math.PI * (el / 0.10).coerceIn(0.0, 1.0)).toFloat() * 0.05f else 0f
+            val fw = from.width() * (1 - press); val fh = from.height() * (1 - press)
+            val fl = from.centerX() - fw / 2; val ft = from.centerY() - fh / 2
+            shapeRect.set(lerp(fl, cardRect.left.toFloat(), cc) - winX, lerp(ft, cardRect.top.toFloat(), cc) - winY,
+                lerp(fl + fw, cardRect.right.toFloat(), cc) - winX, lerp(ft + fh, cardRect.bottom.toFloat(), cc) - winY)
+            val rr = lerp(morphFromRadius * (1 - press), bigR, cc)
+            buildShape(shapePath, shapeRect, rr, rr, 0f)
+            det = cc
+        } else {
+            // Kamera deliği: üst kenardan çıkıntı → boyun → kopma
+            val wA = 2 * hole.r + 26 * d
+            val hA = hole.cy + hole.r + 7 * d
+            val wB = maxOf(wA * 2f, cardRect.width() * 0.40f)
+            val hB = maxOf(hA * 1.7f, cardRect.height() * 0.36f)
+            val bw = lerp(lerp(wA * 0.55f, wA, st.a), wB, st.b)
+            val bh = lerp(lerp(0f, hA, st.a), hB, st.b)
+            if (bh < 1f) return
+            val bcx = hole.cx.coerceIn(bw / 2 + 6 * d, screenW - bw / 2 - 6 * d)
+            val attachPart = (cc / 0.30).coerceIn(0.0, 1.0)
+            det = ((cc - 0.30) / 0.70).coerceIn(0.0, 1.0)
+            val left = lerp(bcx - bw / 2, cardRect.left.toFloat(), cc)
+            val right = lerp(bcx + bw / 2, cardRect.right.toFloat(), cc)
+            val bottom = lerp(bh, cardRect.bottom.toFloat(), cc)
+            val top = lerp(0f, cardRect.top.toFloat(), det)
+            shapeRect.set(left - winX, top - winY, right - winX, bottom - winY)
+            // Kenara bağlantıdaki içbükey kavis (Apple'da belirgin: çerçeve ekrana taşıyor gibi)
+            val fillet = minOf(14 * d, bh * 0.5f, bw * 0.18f) * (1 - attachPart).toFloat() * st.a.toFloat()
+            val rb = lerp(minOf(bh * 0.48f, bw * 0.3f), bigR, cc)
+            buildShape(shapePath, shapeRect, bigR * det.toFloat(), rb, fillet)
+        }
+        if (shapeRect.width() < 2 || shapeRect.height() < 1) return
+        val radius = bigR   // içerik kırpma ve gölge için yaklaşık
 
-        val sh = min(pw, ph).toFloat().coerceIn(0f, 1f) * renderer.spec.shadow.toFloat()
+        val sh = det.toFloat().coerceIn(0f, 1f) * renderer.spec.shadow.toFloat()
         if (sh > 0.02f && !io.github.tunacode0.wavecard.core.Perf.off(io.github.tunacode0.wavecard.core.Perf.SHADOW)) {
             for ((grow, a) in SHADOW_STEPS) {
                 shadowPaint.color = Color.argb((a * sh).toInt(), 0, 0, 0)
@@ -495,15 +622,23 @@ class IslandView(
                 c.drawRoundRect(shadowRect, radius + grow * d, radius + grow * d, shadowPaint)
             }
         }
-        c.drawRoundRect(shapeRect, radius, radius, black)
+        c.drawPath(shapePath, black)
 
         // Kamera adası: siyah delikten çıkar → arka plan sonradan belirir. Kilit hapı zaten temalı:
         // arka plan baştan sona görünür (kapanırken siyaha dönmesin, hapa kesintisiz dönüşsün)
-        val body = if (morphFrom != null) 1.0 else ((min(pw, ph) - 0.25) / 0.5).coerceIn(0.0, 1.0)
+        val body = smoothstep((cc - 0.45) / 0.35)
+        if (pill && body < 0.995) {
+            // Hap zaten temalı: arka planı baştan görünür (siyaha dönmesin), yalnızca içerik sonradan belirir
+            c.save(); c.clipPath(shapePath)
+            c.translate((cardRect.left - winX).toFloat(), (cardRect.top - winY).toFloat())
+            c.scale(f, f)
+            renderer.drawThemeBackground(c, np, t, renderer.baseW, renderer.baseH)
+            c.restore()
+        }
         if (body > 0) {
             val settled = phase == Phase.Open
             c.save()
-            if (!settled) { clip.reset(); clip.addRoundRect(shapeRect, radius, radius, Path.Direction.CW); c.clipPath(clip) }
+            if (!settled) c.clipPath(shapePath)
             if (body < 0.995) c.saveLayerAlpha(shapeRect, (body * 255).toInt())
             c.translate((cardRect.left - winX).toFloat(), (cardRect.top - winY).toFloat())
             c.scale(f, f)

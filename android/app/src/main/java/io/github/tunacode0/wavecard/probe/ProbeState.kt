@@ -49,6 +49,10 @@ object ProbeState {
     @Volatile var closeIsland: (() -> Unit)? = null
     /** Ekran görüntüsü modu: kilit ekranı hapını kilitsizken de göster / haptan kartı aç */
     @Volatile var forcePill = false
+    /** Geliştirme (adb): animasyonları yavaşlat (1 = normal) — aşamaları tek tek incelemek için */
+    @Volatile var animScale = 1.0
+    /** Geliştirme (adb): animasyonun belirli anlarını dosyaya çiz */
+    @Volatile var animDump: ((Boolean) -> Unit)? = null
     /** Ekran görüntüsü modunda geçici tema (kullanıcının seçili teması değişmesin) */
     @Volatile var demoTheme: String? = null
     @Volatile var lockPillUpdate: (() -> Unit)? = null
