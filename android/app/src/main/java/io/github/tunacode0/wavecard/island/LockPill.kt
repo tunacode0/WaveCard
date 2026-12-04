@@ -43,12 +43,22 @@ import kotlin.math.sin
  * alt kenarında minik dalgalar. Kapağa basılı tut → WaveCard adası açılır.
  * Yalnızca telefon kilitliyken, ekran açıkken ve çalan bir şey varken görünür.
  */
+/** Haptan açılan kartın hapla konuşması (koreografi) */
+interface PillLink {
+    /** Kart hapı tamamen örttü / yeniden açtı: hap arkada çizmeyi duraklatır */
+    fun covered(b: Boolean)
+    /** Kapak haptan kalktı (karta uçuyor) / yuvasına geri kondu */
+    fun artLifted(b: Boolean)
+    /** Kart öne çıkarken hap geri çekilir: 0 normal … 1 tamamen geride (biraz küçük, karanlık) */
+    fun depth(k: Float)
+}
+
 /**
- * openIsland(hapın ekrandaki yeri, kartın alt kenarı, kart hapı tamamen örttü/açtı, kapanınca çağrılacak).
- * Kart hapın İÇİNDEN çıkıp önüne geçer; hap arkada yerinde kalır. Kartı kapatan işlevi döndürür
- * (true: animasyonla hapın içine geri girer · false: hemen kaldırılır).
+ * openIsland(hapın ekrandaki yeri, kapağın ekrandaki yeri, kartın alt kenarı, hapla bağlantı, kapanınca çağrılacak).
+ * Kart hapın İÇİNDEN çıkıp önüne geçer, kapak haptan kalkıp kartın kapak yerine uçar; hap arkada geri çekilir.
+ * Kartı kapatan işlevi döndürür (true: animasyonla hapın içine geri girer · false: hemen kaldırılır).
  */
-typealias OpenFromPill = (RectF, Int, (Boolean) -> Unit, () -> Unit) -> ((Boolean) -> Unit)?
+typealias OpenFromPill = (RectF, RectF, Int, PillLink, () -> Unit) -> ((Boolean) -> Unit)?
 
 /**
  * [onLockScreen]: kilit ekranı hapın mı (kilitli ve hap ayarı açık) — kamera deliği adası o sırada devre dışı kalır,
@@ -237,6 +247,7 @@ class LockPillView(
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
     private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1f * resources.displayMetrics.density }
     private val artPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val socket = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
     private val icon = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.argb(225, 255, 255, 255); textSize = 12.5f * d; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -260,15 +271,43 @@ class LockPillView(
      */
     private var cardOpen = false
     private var cardCloser: ((Boolean) -> Unit)? = null
+    /** Kart öne çıkarken hap geri çekilir (0…1) · kapak haptan kalktı mı */
+    private var depth = 0f
+    private var artLifted = false
+    private val link = object : PillLink {
+        override fun covered(b: Boolean) { post { if (b) pauseFrames() else resumeFrames() } }
+        override fun artLifted(b: Boolean) { if (artLifted != b) { artLifted = b; invalidate() } }
+        override fun depth(k: Float) { if (k != depth) { depth = k; invalidate() } }
+    }
+
+    /**
+     * Basılı tutma (Haptic Touch gibi): parmağın altında hap yavaşça çöker, kapak biraz daha derine batar;
+     * bırakınca yayla geri gelir. Süre dolunca kapak haptan kalkar.
+     */
+    private var holdAt = 0.0
+    private var releaseAt = -10.0
+    private var releaseFrom = 0f
+    private fun holdK(t: Double): Float =
+        if (artHold) smooth01((t - holdAt) / 0.30).toFloat()
+        else releaseFrom * (1 - smooth01((t - releaseAt) / 0.22)).toFloat()
+    private fun releaseHold() {
+        if (!artHold) return
+        releaseFrom = holdK(now()); releaseAt = now(); artHold = false
+    }
+
     private val longPressArt = Runnable {
-        artHold = false
+        releaseHold()
         if (cardOpen || dismissing) return@Runnable
         cardOpen = true
         val loc = IntArray(2); getLocationOnScreen(loc)
         val from = RectF(loc[0].toFloat(), loc[1].toFloat(), (loc[0] + width).toFloat(), (loc[1] + pillH).toFloat())
+        // Kapağın dinlenme hâlindeki yeri (kahraman oradan kalkar ve kapanışta oraya geri konar)
+        val art = RectF(loc[0] + artCx - artSize / 2, loc[1] + pillH / 2f - artSize / 2,
+            loc[0] + artCx + artSize / 2, loc[1] + pillH / 2f + artSize / 2)
         // Kartın alt kenarı hapınkinden 2 dp aşağıda: kart tam açıkken hapın kenarı kartın altından sızmasın
-        cardCloser = openIsland(from, loc[1] + pillH + (2 * d).toInt(), { covered -> post { if (covered) pauseFrames() else resumeFrames() } }) {
+        cardCloser = openIsland(from, art, loc[1] + pillH + (2 * d).toInt(), link) {
             cardOpen = false; cardCloser = null
+            artLifted = false; depth = 0f; invalidate()
             // Hap kaldırılırken kart açıktıysa: kart hapın içine döndü, şimdi hap çıkar
             if (dismissing && !exiting) startExit() else resumeFrames()
         }
@@ -289,7 +328,7 @@ class LockPillView(
         if (dismissing) return
         dismissing = true; onExited = done
         io.github.tunacode0.wavecard.probe.ProbeState.log("Hap çıkıyor (kart açık: $cardOpen)")
-        handler.removeCallbacks(longPressArt); artHold = false; pressed = -1
+        handler.removeCallbacks(longPressArt); releaseHold(); pressed = -1
         val closer = cardCloser
         if (cardOpen && closer != null) closer(cardAnimated) else startExit()
     }
@@ -429,6 +468,10 @@ class LockPillView(
         val sc = 1 - 0.16f * h
         c.translate(0f, travel * h)
         c.scale(sc, sc, width / 2f, pillH.toFloat())
+        // Basılı tutarken çökme + kart öne çıkarken geri çekilme (derinlik)
+        val hk = holdK(t)
+        val pz = (1 - 0.035f * hk) * (1 - 0.06f * depth)
+        if (pz != 1f) c.scale(pz, pz, width / 2f, pillH / 2f)
         val alpha = ((1 - smooth01((h - 0.7) / 0.3)) * 255).toInt()
         if (alpha <= 0) { c.restore(); return }
 
@@ -455,7 +498,11 @@ class LockPillView(
         val s = artSize
         val cy = pillH / 2f
         val art = np.artwork
-        if (art != null) {
+        if (artLifted) {
+            // Kapak karta uçtu: yerinde boş, hafif gölgeli bir yuva kalır
+            socket.alpha = alpha * 90 / 255
+            c.drawCircle(artCx, cy, s / 2 * (1 - 0.08f * hk), socket)
+        } else if (art != null) {
             if (art !== shaderArt) { shaderArt = art; artShader = BitmapShader(art, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
             val shader = artShader!!
             val scale = s / min(art.width, art.height)
@@ -463,7 +510,7 @@ class LockPillView(
             matrix.postTranslate(artCx - art.width * scale / 2, cy - art.height * scale / 2)
             shader.setLocalMatrix(matrix)
             artPaint.shader = shader; artPaint.alpha = alpha
-            val hold = if (artHold) 0.92f else 1f
+            val hold = 1 - 0.08f * hk
             c.drawCircle(artCx, cy, s / 2 * hold, artPaint)
         } else {
             artPaint.shader = LinearGradient(artCx - s / 2, cy - s / 2, artCx + s / 2, cy + s / 2,
@@ -498,6 +545,11 @@ class LockPillView(
                 else -> skip(c, x, y, g, forward = true)
             }
             c.restore()
+        }
+        // Kart öne çıkarken hap kararır
+        if (depth > 0.01f) {
+            socket.alpha = (110 * depth * alpha / 255).toInt()
+            c.drawRoundRect(p, p.height() / 2, p.height() / 2, socket)
         }
         c.restore()   // saveLayerAlpha
         c.restore()   // giriş ölçeği
@@ -535,19 +587,19 @@ class LockPillView(
         if (e.actionMasked == MotionEvent.ACTION_DOWN) touched()
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                if (onArt) { artHold = true; handler.postDelayed(longPressArt, 300) }
+                if (onArt) { artHold = true; holdAt = now(); handler.postDelayed(longPressArt, 300) }
                 else pressed = buttonAt(e.x, e.y)
             }
             MotionEvent.ACTION_MOVE -> if (pressed >= 0 && buttonAt(e.x, e.y) != pressed) pressed = -1
             MotionEvent.ACTION_UP -> {
-                if (artHold) { artHold = false; handler.removeCallbacks(longPressArt) }
+                if (artHold) { releaseHold(); handler.removeCallbacks(longPressArt) }
                 if (pressed >= 0) {
                     haptic(VibrationEffect.EFFECT_CLICK)
                     when (pressed) { 0 -> np.previous(); 1 -> np.playPause(); 2 -> np.next() }
                 }
                 pressed = -1
             }
-            MotionEvent.ACTION_CANCEL -> { pressed = -1; artHold = false; handler.removeCallbacks(longPressArt) }
+            MotionEvent.ACTION_CANCEL -> { pressed = -1; releaseHold(); handler.removeCallbacks(longPressArt) }
         }
         return true
     }

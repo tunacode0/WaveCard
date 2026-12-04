@@ -70,7 +70,9 @@ class ProbeIslandService : AccessibilityService() {
         // Işık penceresi ÖNCE eklenir: sonra eklenen ada, hap ve hap kartı hep onun üstünde kalır
         runCatching {
             val wv = io.github.tunacode0.wavecard.island.WashView(this)
-            w.addView(wv, io.github.tunacode0.wavecard.island.WashView.params(this))
+            val wp = io.github.tunacode0.wavecard.island.WashView.params(this)
+            w.addView(wv, wp)
+            wv.attach(w, wp)
             wash = wv
         }
         val v = IslandView(this, onOpenChange = { open -> place(open) })
@@ -114,7 +116,7 @@ class ProbeIslandService : AccessibilityService() {
         io.github.tunacode0.wavecard.core.Updater.schedule(this)
         // Kilit ekranı müzik hapı: kapağa basılı tut → ada
         lockPill = io.github.tunacode0.wavecard.island.LockPillController(this,
-            openIsland = { from, bottom, covered, done -> openPillCard(from, bottom, covered, done) },
+            openIsland = { from, art, bottom, link, done -> openPillCard(from, art, bottom, link, done) },
             onLockScreen = { lockScreen -> setIslandLockedOut(lockScreen) },
         ).also { it.start() }
         ProbeState.log("Hazır (${ProbeState.islandInfo.value}) · delik merkez (${hole.cx.toInt()}, ${hole.cy.toInt()}) r=${hole.r.toInt()}")
@@ -124,17 +126,21 @@ class ProbeIslandService : AccessibilityService() {
      * Kilit ekranı hapından açılan kart: KENDİ penceresinde, en baştan hapın olduğu yerde eklenir.
      * (Kamera adasının penceresini taşımak, taşınma bitene kadar ilk kareleri ekranın üstünde gösteriyordu.)
      */
-    private fun openPillCard(from: RectF, bottom: Int, covered: (Boolean) -> Unit, done: () -> Unit): ((Boolean) -> Unit)? {
+    private fun openPillCard(
+        from: RectF, art: RectF, bottom: Int, link: io.github.tunacode0.wavecard.island.PillLink, done: () -> Unit,
+    ): ((Boolean) -> Unit)? {
         val w = wm ?: run { done(); return null }
         var card: IslandView? = null
         val v = IslandView(this, onOpenChange = { open ->
             if (!open) { card?.let { it.release(); runCatching { w.removeView(it) } }; card = null; done() }
         }, registerHooks = false)
         card = v
-        v.onCovered = covered
+        v.onCovered = { link.covered(it) }
+        v.pillLink = link
         v.onWash = { x, y, el, fade -> wash?.setWave(x, y, el, fade) }
+        v.onScrim = { wash?.setScrim(it) }
         v.setHole(HoleConfig.current(this), preview = false)
-        v.prepareFrom(from, bottom)
+        v.prepareFrom(from, art, bottom)
         val r = v.windowRect
         val p = WindowManager.LayoutParams(
             r.width(), r.height(),
@@ -151,7 +157,7 @@ class ProbeIslandService : AccessibilityService() {
             w.addView(v, p)
             v.windowOrigin(r.left, r.top)
             ProbeState.log("Hap kartı: hap ${from.toShortString()} → pencere ${r.toShortString()}")
-            v.openFrom(from, bottom, onClosed = {})
+            v.openFrom(from, art, bottom, onClosed = {})
             return { animated -> if (animated) v.close(silent = true) else v.dismissNow() }
         } catch (e: Throwable) {
             ProbeState.log("Hap kartı açılamadı: ${e.message}")
@@ -208,6 +214,9 @@ class ProbeIslandService : AccessibilityService() {
     }
 }
 
+
+/** Kahraman kapağın gölgesi: (genişleme dp, saydamlık) */
+private val HERO_SHADOW = listOf(10f to 10, 6f to 18, 3f to 28)
 
 /** Ucuz gölge: (genişleme dp, saydamlık) katmanları — her karede bulanıklaştırma yok */
 private val SHADOW_STEPS = listOf(14f to 10, 9f to 16, 5f to 24, 2f to 30)
@@ -363,6 +372,7 @@ class IslandView(
     private var waveEl = 0.0
     /** Geliştirme dökümü: dalga ayrı pencere yerine karenin kendisine çizilir */
     private var dumping = false
+    private var lastCloseEl = 0.0
     private val dumpWave by lazy { io.github.tunacode0.wavecard.island.WashView.Wave() }
 
     /**
@@ -377,6 +387,9 @@ class IslandView(
     /** Kartın çıktığı nokta: hapın ortası ya da kamera deliğinin merkezi */
     private fun originX() = morphFrom?.centerX() ?: hole.cx
     private fun originY() = morphFrom?.centerY() ?: hole.cy
+    /** Işık dalgası: haptan açılırken basılan kapaktan, kamerada delikten yayılır */
+    private fun waveX() = heroFrom?.centerX() ?: originX()
+    private fun waveY() = heroFrom?.centerY() ?: originY()
 
     /** Kilit hapı modunda kart hapı tamamen örttü (true) / yeniden açtı (false): hap arkada çizmeyi duraklatır */
     var onCovered: ((Boolean) -> Unit)? = null
@@ -517,6 +530,18 @@ class IslandView(
 
     /** Kilit ekranı hapından açılırken hapın ekrandaki yeri (kart onun ortasından çıkar, alt kenarına yaslanır) */
     private var morphFrom: RectF? = null
+    /** Hapın kapağının ekrandaki yeri: kahraman kapak buradan kalkar, kapanışta buraya döner */
+    private var heroFrom: RectF? = null
+    /** Hap koreografisi: kapak kalktı/kondu, hap geri çekilme derinliği */
+    var pillLink: io.github.tunacode0.wavecard.island.PillLink? = null
+    /** Haptan açılan kartta arka planın kararması/bulanıklaşması (0…1) */
+    var onScrim: ((Float) -> Unit)? = null
+    private val heroPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val heroShadow = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val heroM = android.graphics.Matrix()
+    private var heroBmp: android.graphics.Bitmap? = null
+    private var heroShader: android.graphics.BitmapShader? = null
+    private val heroRect = RectF()
     private var anchorBottom: Int? = null
     private var onClosedOnce: (() -> Unit)? = null
 
@@ -544,23 +569,23 @@ class IslandView(
     }
 
     /** Kilit ekranı hapından aç: [from] hapın ekrandaki yeri, kart hapın altına ([bottom]) yaslanır */
-    fun openFrom(from: RectF, bottom: Int, onClosed: () -> Unit) {
+    fun openFrom(from: RectF, art: RectF, bottom: Int, onClosed: () -> Unit) {
         if (isOpen) return
-        prepareFrom(from, bottom)
+        prepareFrom(from, art, bottom)
         onClosedOnce = onClosed
         openInternal()
     }
 
     /** Hap modu için yerleşimi önceden hesapla: pencere en baştan doğru yerde eklenebilsin */
-    fun prepareFrom(from: RectF, bottom: Int) {
-        morphFrom = from; anchorBottom = bottom
+    fun prepareFrom(from: RectF, art: RectF, bottom: Int) {
+        morphFrom = from; heroFrom = art; anchorBottom = bottom
         val id = ProbeState.demoTheme ?: prefs.getString("theme", ThemeSpec.waveCard.id)
         layoutFor(ThemeSpec.all(context).firstOrNull { it.id == id } ?: ThemeSpec.waveCard)
     }
 
     fun open() {
         if (isOpen) return
-        morphFrom = null; anchorBottom = null; onClosedOnce = null
+        morphFrom = null; heroFrom = null; anchorBottom = null; onClosedOnce = null
         openInternal()
     }
 
@@ -576,6 +601,8 @@ class IslandView(
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) spectrum.startAsync()
         phase = Phase.Opening; phaseStart = t
         previewUntil = 0.0
+        // Kapak haptan kalkar (kahraman olarak karta uçacak)
+        if (morphFrom != null && heroFrom != null) pillLink?.artLifted(true)
         // Bu katmana dokunmak sistemin "kullanıcı etkin" sayacını sıfırlamıyor (özellikle kilit ekranında):
         // kart açıkken ekran açık kalsın; kart 12 sn dokunulmazsa kapanır, sonra normal süre işler
         keepScreenOn = true
@@ -623,7 +650,8 @@ class IslandView(
             val w = dm.widthPixels * 0.62f; val h = 62 * d
             val l = (dm.widthPixels - w) / 2; val b = dm.heightPixels - 14 * d
             morphFrom = RectF(l, b - h, l + w, b); anchorBottom = b.toInt()
-        } else { morphFrom = null; anchorBottom = null }
+            heroFrom = RectF(l + 7 * d, b - h + 7 * d, l + 7 * d + (h - 14 * d), b - 7 * d)
+        } else { morphFrom = null; heroFrom = null; anchorBottom = null }
         layoutFor(spec)
         val t0 = now()
         np.refresh(t0); engine.snapColors(np.palette); engine.beginReveal(t0)
@@ -638,7 +666,11 @@ class IslandView(
         fun shot(name: String, waveEl: Float) {
             val bmp = android.graphics.Bitmap.createBitmap(sw, shh, android.graphics.Bitmap.Config.ARGB_8888)
             val cv = Canvas(bmp); cv.drawRect(0f, 0f, sw.toFloat(), shh.toFloat(), bg)
-            dumpWave.draw(cv, originX(), originY(), waveEl, 1f, sw.toFloat(), shh.toFloat())
+            // Haptan açılan kartta arka plan kararır (gerçekte bulanıklık da var — dökümde gösterilemez)
+            if (morphFrom != null) ccAt(if (waveEl >= 0f) waveEl.toDouble() else lastCloseEl)?.let { k ->
+                cv.drawColor(Color.argb((0.34f * k.coerceIn(0.0, 1.0).toFloat() * 255).toInt(), 0, 0, 0))
+            }
+            dumpWave.draw(cv, waveX(), waveY(), waveEl, 1f, sw.toFloat(), shh.toFloat())
             // Hap modunda: hap (yer tutucu) dalganın üstünde — kartın onun içinden çıkıp önüne geçtiği görülsün
             morphFrom?.let { m -> cv.drawRoundRect(m, m.height() / 2, m.height() / 2, pillRef) }
             cv.translate(windowRect.left.toFloat(), windowRect.top.toFloat())
@@ -655,6 +687,7 @@ class IslandView(
         closeFrom = 1.0; closeA0 = 1.0; closeB0 = 1.0; closeV0 = 0.0; waveEl = 5.0
         for (ms in intArrayOf(0, 60, 120, 200, 300, 360, 400, 440)) {
             phase = Phase.Closing; phaseStart = now() - ms / 1000.0 * ProbeState.animScale
+            lastCloseEl = ms / 1000.0
             if (ccAt(ms / 1000.0) != null) shot("${prefix}_close_%03d.png".format(ms), -1f)
         }
         if (pill) {
@@ -669,6 +702,7 @@ class IslandView(
             java.io.File(dir, "pill_trace.txt").writeText(sb.toString())
             for (ms in intArrayOf(0, 40, 80, 140, 220)) {
                 phase = Phase.Closing; phaseStart = now() - ms / 1000.0 * ProbeState.animScale
+                lastCloseEl = ms / 1000.0
                 if (ccAt(ms / 1000.0) != null) shot("pill_interrupt_%03d.png".format(ms), -1f)
             }
             closeV0 = 0.0
@@ -676,7 +710,7 @@ class IslandView(
         dumping = false
         phase = keep.first; phaseStart = keep.second; waitingForWindow = keep.third
         winX = keepWin.first; winY = keepWin.second
-        morphFrom = null; anchorBottom = null
+        morphFrom = null; heroFrom = null; anchorBottom = null
         ProbeState.log("Animasyon kareleri: ${dir.absolutePath}")
     }
 
@@ -688,6 +722,9 @@ class IslandView(
         keepScreenOn = false
         setCovered(false)
         onWash?.invoke(0f, 0f, -1f, 0f)
+        onScrim?.invoke(0f)
+        pillLink?.depth(0f); pillLink?.artLifted(false)
+        renderer.hideArt = false
         phase = Phase.Hidden
         spectrum.stop()
         onOpenChange(false)
@@ -746,7 +783,12 @@ class IslandView(
         val closingNow = phase == Phase.Closing
         val wEl = (if (closingNow) waveEl + el else el).toFloat()
         val wFade = if (closingNow) (1 - smoothstep(el / 0.12)).toFloat() else 1f
-        if (!dumping) onWash?.invoke(originX(), originY(), wEl, wFade)   // dökümde dalgayı tam ekran karesi çizer
+        if (!dumping) onWash?.invoke(waveX(), waveY(), wEl, wFade)   // dökümde dalgayı tam ekran karesi çizer
+        // Haptan açılan kart: hap geri çekilir, arka plan kararıp bulanıklaşır (kartın açıklığıyla birlikte)
+        if (pill && !dumping) {
+            val k = cc.coerceIn(0.0, 1.0).toFloat()
+            pillLink?.depth(k); onScrim?.invoke(k)
+        }
         if (phase == Phase.Closing) {
             val fade = (1 - el / 0.12).coerceIn(0.0, 1.0).toFloat()
             for (i in appear.indices) appear[i] = min(appear[i], fade)
@@ -768,10 +810,18 @@ class IslandView(
         val shapeR = bigR * sc   // şeklin o anki köşe yarıçapı
         buildShape(shapePath, shapeRect, shapeR, shapeR, 0f)
         val det = cc
-        if (shapeRect.width() < 2 || shapeRect.height() < 1) return
+        // Kahraman kapak: kart henüz görünmeyecek kadar küçükken de çizilir (kapak haptan kalktığı an kaybolmasın)
+        val heroOn = pill && heroFrom != null && phase != Phase.Open
+        if (shapeRect.width() < 2 || shapeRect.height() < 1) {
+            if (heroOn) drawHero(c, cc, el, shapeRect.left, shapeRect.top, f * sc)
+            return
+        }
         // Hapta küçücükken renkli bir nokta gibi birden belirmesin / kaybolmasın: ilk ve son anlarda yumuşakça
         val fadeA = if (pill) smoothstep(cc / 0.10).toFloat() else 1f
-        if (fadeA < 0.01f) return
+        if (fadeA < 0.01f) {
+            if (heroOn) drawHero(c, cc, el, shapeRect.left, shapeRect.top, f * sc)
+            return
+        }
         val faded = fadeA < 0.99f
         if (faded) c.saveLayerAlpha(shapeRect.left - 24 * d, shapeRect.top - 24 * d, shapeRect.right + 24 * d,
             shapeRect.bottom + 30 * d, (fadeA * 255).toInt())
@@ -804,6 +854,8 @@ class IslandView(
             renderer.drawThemeBackground(c, np, t, renderer.baseW, renderer.baseH)
             c.restore()
         }
+        renderer.hideArt = heroOn
+        renderer.heroGlow = smoothstep((cc - 0.75) / 0.25).toFloat()
         val node = contentNode
         if (body > 0 && pill && body < 0.995 && node != null && Build.VERSION.SDK_INT >= 31 && c.isHardwareAccelerated &&
             !FramePacer.deviceSlow && width > 0 && height > 0) {
@@ -830,6 +882,64 @@ class IslandView(
             c.restore()
         }
         if (faded) c.restore()
+        if (heroOn) drawHero(c, cc, el, contentLeft, contentTop, f * cardSc)
+    }
+
+    /**
+     * Kahraman kapak (Apple Music'te mini oynatıcının kapağının büyük oynatıcıya uçması gibi): hapın yuvarlak kapağı
+     * haptan kalkar, yolun ortasında hafifçe büyüyüp gölgelenir ve uçarken yuvarlaktan yuvarlatılmış kareye dönüşerek
+     * kartın kapak yerine oturur (hedef kartla birlikte hareket eder, aynı yayı izler). One UI düzeninde kapak kartın
+     * arka planına karışarak kaybolur. Kapanışta aynı yoldan hapın boş yuvasına geri konar.
+     */
+    private fun drawHero(c: Canvas, cc: Double, el: Double, contentLeft: Float, contentTop: Float, k: Float) {
+        val src = heroFrom ?: return
+        val base = renderer.heroArtRect()
+        val sx0 = src.left - winX; val sy0 = src.top - winY; val ss = src.width()
+        val ts: Float; val tl: Float; val tt: Float; val tr: Float
+        if (base != null) {
+            val pulse = renderer.artPulse()
+            ts = base.width() * k * pulse
+            tl = contentLeft + base.centerX() * k - ts / 2; tt = contentTop + base.centerY() * k - ts / 2
+            tr = renderer.heroArtRadius * k * pulse
+        } else {
+            ts = shapeRect.height() * 0.78f
+            tl = shapeRect.centerX() - ts / 2; tt = shapeRect.centerY() - ts / 2; tr = ts * 0.12f
+        }
+        val p = cc.toFloat()
+        val alpha = if (base != null) 1f else (1 - smoothstep((cc - 0.35) / 0.5)).toFloat()
+        if (alpha < 0.01f) return
+        // Kalkış: yolun ortasında hafifçe büyür; basılı tutmadaki çöküşten (%11) yayla açılarak başlar
+        val arc = sin(PI * cc.coerceIn(0.0, 1.0)).toFloat()
+        val squish = if (phase == Phase.Closing) 1f else 1 - 0.11f * (1 - smoothstep(el / 0.12)).toFloat()
+        val g = (1 + 0.08f * arc) * squish
+        val size0 = ss + (ts - ss) * p
+        val cxh = sx0 + ss / 2 + (tl + ts / 2 - sx0 - ss / 2) * p
+        val cyh = sy0 + ss / 2 + (tt + ts / 2 - sy0 - ss / 2) * p
+        val size = size0 * g
+        val r = (ss / 2 + (tr - ss / 2) * p) * g
+        heroRect.set(cxh - size / 2, cyh - size / 2, cxh + size / 2, cyh + size / 2)
+        // Gölge: havadayken derinleşir
+        if (arc > 0.02f) for ((grow, a) in HERO_SHADOW) {
+            heroShadow.color = Color.argb((a * arc * alpha).toInt(), 0, 0, 0)
+            val gd = grow * d
+            shadowRect.set(heroRect.left - gd, heroRect.top - gd + 5 * d * arc, heroRect.right + gd, heroRect.bottom + gd + 5 * d * arc)
+            c.drawRoundRect(shadowRect, r + gd, r + gd, heroShadow)
+        }
+        val art = np.artwork
+        if (art != null) {
+            if (art !== heroBmp) { heroBmp = art; heroShader = android.graphics.BitmapShader(art, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP) }
+            val sc = maxOf(heroRect.width() / art.width, heroRect.height() / art.height)
+            heroM.setScale(sc, sc)
+            heroM.postTranslate(heroRect.centerX() - art.width * sc / 2, heroRect.centerY() - art.height * sc / 2)
+            heroShader!!.setLocalMatrix(heroM)
+            heroPaint.shader = heroShader
+        } else {
+            val pal = np.palette
+            heroPaint.shader = android.graphics.LinearGradient(heroRect.left, heroRect.top, heroRect.right, heroRect.bottom,
+                pal[0].argb(), pal[2].argb(), android.graphics.Shader.TileMode.CLAMP)
+        }
+        heroPaint.alpha = (alpha * 255).toInt()
+        c.drawRoundRect(heroRect, r, r, heroPaint)
     }
 
     private fun toBase(e: MotionEvent): Pair<Float, Float> {

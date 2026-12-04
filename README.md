@@ -91,7 +91,7 @@ The same card on Android — it grows out of your phone's camera hole like a dyn
 ![WaveCard Island on Android — WaveCard and One UI layouts](docs/images/android-island.png)
 
 - **Camera island** — briefly hold the camera hole and the card springs out of it, with haptics. Tap the camera to close it; hold it to open the music app. The card's header moves out of the camera's way, wherever the camera is; its position is detected automatically or can be set by hand.
-- **Lock screen bar** — while the phone is locked, a bar at the bottom shows the cover, the song and ⏮ ⏯ ⏭, styled by your theme with its waves along the bottom edge. Hold the cover and the full card comes out of the bar, keeping its shape as it grows in front of it; tap outside and it goes back in. The bar rises from the bottom edge and sinks back into it, keeping its shape, when the camera or another app opens over the lock screen or when you unlock; on the lock screen it replaces the camera island.
+- **Lock screen bar** — while the phone is locked, a bar at the bottom shows the cover, the song and ⏮ ⏯ ⏭, styled by your theme with its waves along the bottom edge. Hold the cover: it sinks under your finger, then lifts out of the bar and flies into the card as the card grows out of the bar in front of it, while the lock screen dims and blurs behind; tap outside and everything goes back in. The bar rises from the bottom edge and sinks back into it, keeping its shape, when the camera or another app opens over the lock screen or when you unlock; on the lock screen it replaces the camera island.
 
 ![Lock screen bar in three themes, and the card it grows into](docs/images/android-lockscreen.png)
 

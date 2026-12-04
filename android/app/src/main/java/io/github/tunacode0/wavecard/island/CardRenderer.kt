@@ -81,6 +81,19 @@ class CardRenderer(private val engine: WaveEngine) {
     fun scrubFraction(x: Float): Float = ((x - scrubLeft) / (scrubRight - scrubLeft)).coerceIn(0f, 1f)
 
     /**
+     * Kahraman geçişi (kilit hapının kapağı karta uçar): kapağın taban koordinatlarındaki yeri ve köşe yarıçapı.
+     * Yalnızca WaveCard düzeninde ayrı bir kapak var; One UI düzeninde kapak kartın arka planıdır → null.
+     */
+    fun heroArtRect(): RectF? = if (spec.layout == ThemeLayout.wave) RectF(24f, 56f, 24f + 68f, 56f + 68f) else null
+    val heroArtRadius = 14f
+    /** Kapağın bas ritmiyle nabzı (kahraman kapak yerine oturduğu an aynı ölçekte olsun) */
+    fun artPulse(): Float = 1 + 0.03f * engine.waves[0].level.toFloat()
+    /** Kahraman kapak uçarken kartın kendi kapağı çizilmez (iki kapak görünmesin) */
+    var hideArt = false
+    /** Kapak gizliyken arkasındaki renk parlaması (kahraman yaklaşırken belirir; yerine oturduğunda dikiş olmasın) */
+    var heroGlow = 1f
+
+    /**
      * @param appear öğe gruplarının giriş ilerlemesi (0…1, yaylı): [başlık, şarkı, kontroller]
      */
     fun draw(
@@ -478,6 +491,8 @@ class CardRenderer(private val engine: WaveEngine) {
     // MARK: Parçalar
 
     private fun drawArtwork(c: Canvas, np: NowPlaying, x: Float, y: Float, size: Float) {
+        val glowK = if (hideArt) heroGlow.coerceIn(0f, 1f) else 1f
+        if (hideArt && glowK <= 0.01f) return
         val bass = engine.waves[0].level.toFloat()
         val pulse = 1 + 0.03f * bass
         c.save(); c.scale(pulse, pulse, x + size / 2, y + size / 2)
@@ -487,13 +502,14 @@ class CardRenderer(private val engine: WaveEngine) {
             np.blurredArt?.let { b ->
                 val gs = 1.06f + 0.04f * bass
                 c.save(); c.scale(gs, gs, x + size / 2, y + size / 2 + 5f)
-                bmpPaint.alpha = 191
+                bmpPaint.alpha = (191 * glowK).toInt()
                 rect.set(x - 6, y - 1, x + size + 6, y + size + 11); c.drawBitmap(b, null, rect, bmpPaint)
                 bmpPaint.alpha = 255; c.restore()
             }
         }
-        fill.color = Color.argb(40, 0, 0, 0)
+        fill.color = Color.argb((40 * glowK).toInt(), 0, 0, 0)
         c.drawRoundRect(x - 2f, y + 1f, x + size + 2f, y + size + 5f, 16f, 16f, fill)
+        if (hideArt) { c.restore(); return }   // kapağın kendisini kahraman çiziyor
         path.reset(); path.addRoundRect(x, y, x + size, y + size, 14f, 14f, Path.Direction.CW)
         fill.color = Color.BLACK
         c.drawPath(path, fill)

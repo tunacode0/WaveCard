@@ -13,12 +13,16 @@ import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.pow
 
 /**
- * Açılıştaki beyaz ışık: kartın çıktığı noktadan (kamera deliği ya da kilit ekranı hapının ortası) ekrana yayılan
+ * Kart arkasındaki ekran katmanı — iki iş yapar:
+ *  • Haptan açılan kartta arka plan kararır ve (Android 12+, destekleyen telefonda) bulanıklaşır — Apple'ın
+ *    Haptic Touch / bağlam menüsü gibi: ön plana dikkat çekilir. Kart kapanırken geri açılır.
+ *  • Açılıştaki beyaz ışık: kartın çıktığı noktadan (kamera deliği ya da kilit ekranı hapının ortası) ekrana yayılan
  * yumuşak bir ışık DALGASI. Tepe çizgisi keskin değil, iki yana doğru dağılır; dalga büyüdükçe söner ve kaybolur,
  * arkasından çok hafif bir yankı gelir. Kart ve hap bu ışığın ÜSTÜNDE net kalır: pencere servis başlarken adanın
  * pencerelerinden ÖNCE eklenir. Dokunmaları geçirir; ışık yokken pencere gizlidir (yüzeyi birleştirilmez).
@@ -31,22 +35,65 @@ class WashView(context: Context) : View(context) {
     private var el = -1f
     private var fade = 0f
     private val screen = screenSize(context)
+    private val d = resources.displayMetrics.density
+    private var waveOn = false
+    private var scrim = 0f
+    private var wmRef: WindowManager? = null
+    private var lp: WindowManager.LayoutParams? = null
+    private var blurPx = 0
 
     init { visibility = INVISIBLE }
+
+    /** Pencere eklendikten sonra: arka plan bulanıklığı için pencere parametrelerini güncelleyebilsin */
+    fun attach(wm: WindowManager, params: WindowManager.LayoutParams) { wmRef = wm; lp = params }
+
+    private fun updateVisibility() {
+        val vis = if (waveOn || scrim > 0f) VISIBLE else INVISIBLE
+        if (visibility != vis) visibility = vis
+    }
 
     /** [el] açılışın başından beri geçen süre (sn), [fade] 0…1 (kapanış açılışı yarıda keserse hızla söner) */
     fun setWave(x: Float, y: Float, el: Float, fade: Float) {
         val on = Wave.visible(el, fade)
         if (!on) {
-            if (visibility != INVISIBLE) { visibility = INVISIBLE; this.el = -1f }
+            if (waveOn) { waveOn = false; this.el = -1f; updateVisibility(); invalidate() }
             return
         }
         cx = x; cy = y; this.el = el; this.fade = fade
-        if (visibility != VISIBLE) visibility = VISIBLE
+        waveOn = true; updateVisibility()
         invalidate()
     }
 
+    /** Arka planın kararması/bulanıklaşması 0 (yok) … 1 (kart açık) */
+    fun setScrim(k: Float) {
+        val v = k.coerceIn(0f, 1f)
+        if (v == scrim || (v > 0f && scrim > 0f && abs(v - scrim) < 0.004f)) return
+        scrim = v
+        updateVisibility(); invalidate()
+        updateBlur(v)
+    }
+
+    /** Pencerenin arkasını bulanıklaştır (Android 12+; telefon/pil tasarrufu izin veriyorsa, yavaş telefonda yok) */
+    private fun updateBlur(v: Float) {
+        if (Build.VERSION.SDK_INT < 31) return
+        val w = wmRef ?: return
+        val p = lp ?: return
+        val allowed = v > 0f && !io.github.tunacode0.wavecard.probe.FramePacer.deviceSlow &&
+            runCatching { w.isCrossWindowBlurEnabled }.getOrDefault(false)
+        val target = if (allowed) (BLUR_DP * d * v).toInt() else 0
+        if (target == blurPx || (target > 0 && blurPx > 0 && abs(target - blurPx) < 2)) return
+        blurPx = target
+        if (target > 0) { p.flags = p.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND; p.blurBehindRadius = target }
+        else { p.flags = p.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv(); p.blurBehindRadius = 0 }
+        runCatching { w.updateViewLayout(this, p) }
+    }
+
     override fun onDraw(c: Canvas) {
+        if (scrim > 0f) {
+            // Bulanıklık varken hafif, yoksa biraz daha koyu (odak yine öne geçsin)
+            val a = if (blurPx > 0) SCRIM_WITH_BLUR else SCRIM_ONLY
+            c.drawColor(Color.argb((a * scrim * 255).toInt(), 0, 0, 0))
+        }
         if (el >= 0f) wave.draw(c, cx, cy, el, fade, screen.first.toFloat(), screen.second.toFloat())
     }
 
@@ -106,6 +153,11 @@ class WashView(context: Context) : View(context) {
     }
 
     companion object {
+        /** Arka plan bulanıklığı (dp) ve kararma (siyah saydamlık) */
+        private const val BLUR_DP = 22f
+        private const val SCRIM_WITH_BLUR = 0.20f
+        private const val SCRIM_ONLY = 0.34f
+
         private fun screenSize(context: Context): Pair<Int, Int> {
             val wm = context.getSystemService(WindowManager::class.java)
             return if (Build.VERSION.SDK_INT >= 30) {
